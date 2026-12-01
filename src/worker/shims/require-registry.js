@@ -6,9 +6,12 @@
 //
 // highlight.js is here because vendor/clew/engine/figures.js registers a
 // MetaPost grammar on the ENGINE's highlight.js by resolving from the worker
-// script (`createRequire(process.argv[1] ?? import.meta.url)`); esbuild
-// dedupes the package, so this is the same instance marked-highlight uses,
-// and ```metapost show=code blocks highlight exactly as on desktop.
+// script (`createRequire(process.argv[1] ?? import.meta.url)`). It must be
+// the same instance marked-highlight uses, so ```metapost show=code blocks
+// highlight exactly as on desktop: scripts/build.js resolves this file's
+// imports from the engine's own node_modules (its lockfile's install,
+// scripts/engine-deps.js) and refuses a bundle carrying a package twice
+// (tests/engine-worker.test.js renders the proof).
 //
 // citation-js is here because the engine's compile-time Biblify
 // (vendor/jmarkdown/src/biblify-compile.js) requires it at import; without

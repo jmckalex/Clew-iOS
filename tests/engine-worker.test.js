@@ -302,3 +302,20 @@ test('Obsidian\'s %% comments (Clew-app 42bb9c8, the owner\'s C1): reading view 
 	assert.match(html, /<code>x %%kept%% y<\/code>/, 'never inside code');
 	assert.match(html, /An unclosed %% stays too\./, 'an unclosed %% is text');
 });
+
+test('```metapost show=code is highlighted by the engine\'s own highlight.js: the one require-registry.js hands figures.js (scripts/engine-deps.js)', () => {
+	// figures.js registers its MetaPost grammar on the highlight.js that
+	// require('highlight.js') answers; marked-highlight highlights with the
+	// one the engine imports. Two copies in the bundle (the registry's from
+	// the root, the engine's from its own lockfile) would leave this block
+	// unhighlighted. scripts/build.js refuses such a bundle; this is the
+	// rendered proof.
+	const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'clew-mp-show-'));
+	try {
+		fs.writeFileSync(path.join(vault, 'Mp.md'), '---\nTitle: MP\n---\n\n```metapost show=code\nbeginfig(1);\ndraw fullcircle scaled 20;\nendfig;\n```\n');
+		const html = renderIn(vault, 'Mp.md', '--fragment');
+		assert.match(html, /<code class="hljs language-metapost"><span class="hljs-keyword">beginfig<\/span>/);
+	} finally {
+		fs.rmSync(vault, { recursive: true, force: true });
+	}
+});

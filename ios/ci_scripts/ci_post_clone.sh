@@ -10,6 +10,11 @@ brew install node
 cd "$CI_PRIMARY_REPOSITORY_PATH"
 node --version
 npm ci
+# The engine's own dependencies, from vendor/jmarkdown/package-lock.json —
+# the set the Mac ships (scripts/engine-deps.js). `npm ci` only: a lockfile
+# it refuses fails the build, and scripts/build.js refuses to bundle the
+# engine from anything else.
+npm run engine-deps
 # The wasm TikZ/MetaPost engines (74 MB) are never committed: fetched from
 # the SHA256-pinned release named in vendor/clew/shared/mptikz-manifest.json.
 # --require: fail here rather than ship an app whose figures cannot render.

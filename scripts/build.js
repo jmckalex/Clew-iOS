@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGINE_CSL_FILES } from '../src/shim/engine-config.js';
+import { engineDepsProblem, ENGINE_DIR, ENGINE_MODULES } from './engine-deps.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const dist = path.join(root, 'dist');
@@ -44,10 +45,55 @@ const patched = (file, source, find, replacement) => {
 // registry the worker entry fills with the pre-bundled Clew extensions.
 // (Vendor stays untouched on disk; this is a build-time transform only.
 // Upstream candidate: a registry hook in the engine itself.)
+// The engine's dependencies are its own lockfile's (scripts/engine-deps.js;
+// Clew-app efab71a): the engine bundles refuse to build from anything else,
+// and refuse a bundle that takes one of the engine's packages from the root
+// as well — two highlight.js would put figures.js's MetaPost grammar on a
+// copy marked-highlight never asks (require-registry.js).
+function assertEngineDeps() {
+	const problem = engineDepsProblem();
+	if (problem) throw new Error(`[build] ${problem}: run \`npm run engine-deps\` (scripts/engine-deps.js)`);
+}
+const engineOwn = () => new Set(fs.readdirSync(ENGINE_MODULES).flatMap((d) => (d.startsWith('@')
+	? fs.readdirSync(path.join(ENGINE_MODULES, d)).map((n) => `${d}/${n}`) : d.startsWith('.') ? [] : [d])));
+/** The packages a bundle carried twice, or from the root where the engine has its own. */
+export function engineBundleProblems(metafile) {
+	const own = engineOwn();
+	const seen = new Map();
+	const problems = [];
+	for (const input of Object.keys(metafile.inputs)) {
+		const abs = path.resolve(root, input);
+		const m = /^(.*\/node_modules\/)((?:@[^/]+\/)?[^/]+)\//.exec(abs);
+		if (!m) continue;
+		const where = m[1];
+		const name = m[2];
+		const engines = where.startsWith(ENGINE_MODULES + '/');
+		if (!engines && own.has(name)) problems.push(`${name} from ${path.relative(root, where) || where}, where the engine has its own`);
+		const key = `${name}@${where}`;
+		if (!seen.has(name)) seen.set(name, new Set());
+		seen.get(name).add(key);
+	}
+	for (const [name, wheres] of seen) if (wheres.size > 1) problems.push(`${name} twice: ${[...wheres].map((w) => path.relative(root, w.slice(name.length + 1))).join(', ')}`);
+	return [...new Set(problems)];
+}
+function assertEngineBundle(label, result) {
+	const problems = engineBundleProblems(result.metafile);
+	if (problems.length) throw new Error(`[build] ${label}: ${problems.join('; ')}`);
+	return result;
+}
+
 const enginePatches = {
 	name: 'clew-engine-patches',
 	setup(builder) {
 		const vendorSrc = path.join(root, 'vendor', 'jmarkdown', 'src');
+		// The engine's require() surface (src/worker/shims/require-registry.js:
+		// highlight.js, citation-js) is the ENGINE's: what it hands out comes
+		// from the engine's node_modules, the copies the engine's own imports
+		// take, as `require` does on the Mac.
+		const registry = path.join(shims, 'require-registry.js');
+		builder.onResolve({ filter: /^[^./]/ }, (args) => (args.importer === registry && !args.pluginData?.engine
+			? builder.resolve(args.path, { resolveDir: ENGINE_DIR, kind: args.kind, pluginData: { engine: true } })
+			: undefined));
 		builder.onLoad({ filter: /vendor\/jmarkdown\/src\/metadata-header\.js$/ }, (args) => {
 			let source = fs.readFileSync(args.path, 'utf8');
 			if (!source.includes('await import(')) {
@@ -105,6 +151,7 @@ const enginePatches = {
 };
 
 export async function buildEngineWorker({ minify = true } = {}) {
+	assertEngineDeps();
 	const result = await build({
 		entryPoints: [path.join(root, 'src', 'worker', 'engine-worker.js')],
 		bundle: true,
@@ -127,7 +174,7 @@ export async function buildEngineWorker({ minify = true } = {}) {
 		logLevel: 'warning',
 		metafile: true,
 	});
-	return result;
+	return assertEngineBundle('engine-worker.js', result);
 }
 
 // ---- the export host (UPSTREAM-LATEX-EXPORT-PLAN.md §3, L1) ---------------
@@ -150,7 +197,8 @@ const exportEnginePatches = {
 };
 
 export async function buildExportWorker({ minify = true } = {}) {
-	return build({
+	assertEngineDeps();
+	return assertEngineBundle('export-worker.js', await build({
 		entryPoints: [path.join(root, 'src', 'export', 'export-worker.js')],
 		bundle: true,
 		platform: 'browser',
@@ -169,7 +217,7 @@ export async function buildExportWorker({ minify = true } = {}) {
 		sourcemap: false,
 		logLevel: 'warning',
 		metafile: true,
-	});
+	}));
 }
 
 /** The host page's script: plain browser code, no engine. */

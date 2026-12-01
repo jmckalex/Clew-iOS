@@ -5,7 +5,7 @@
 // src/ and ios/ only.
 //
 // Copied:
-//   ../Clew-app/vendor/jmarkdown/{src,package.json}  -> vendor/jmarkdown/
+//   ../Clew-app/vendor/jmarkdown/{src,package.json,package-lock.json}  -> vendor/jmarkdown/
 //   ../Clew-app/vendor/embedpdf -> vendor/embedpdf/  (the owner's OCG viewer build)
 //   ../Clew-app/vendor/default-stamps -> vendor/default-stamps/  (the stamp tool's library)
 //   ../Clew-app/vendor/material-icons -> vendor/material-icons/  (the file explorer's icons)
@@ -37,9 +37,11 @@ const copyDir = (from, to, filter = () => true) => {
 };
 
 copyDir(path.join(upstream, 'vendor', 'jmarkdown', 'src'), path.join(root, 'vendor', 'jmarkdown', 'src'));
-fs.copyFileSync(
-	path.join(upstream, 'vendor', 'jmarkdown', 'package.json'),
-	path.join(root, 'vendor', 'jmarkdown', 'package.json'));
+for (const file of ['package.json', 'package-lock.json']) {
+	// The lockfile too (Clew-app efab71a): the engine's dependencies are
+	// installed from it (scripts/engine-deps.js, `npm run engine-deps`).
+	fs.copyFileSync(path.join(upstream, 'vendor', 'jmarkdown', file), path.join(root, 'vendor', 'jmarkdown', file));
+}
 
 // The owner's EmbedPDF OCG build (layers fork; wasm carries FPDF*OCG*).
 // Upstream's vendor/embedpdf is itself a dumb mirror of the built viewer
