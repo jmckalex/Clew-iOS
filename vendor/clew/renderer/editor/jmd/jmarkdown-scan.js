@@ -79,6 +79,7 @@ import {
 	MARKDOWN_MATH_CONFIG,
 } from './math-segments.js';
 import { scanMermaid } from './mermaid-scan.js';
+import { PAIRING_LINE, closerOf } from '../../../shared/env-pairing.js';
 
 /** @typedef {{ start: number, end: number, face: string }} CaptureRange */
 
@@ -482,11 +483,26 @@ function headerBody(ctx, from) {
 function scanBlocks(ctx, from) {
 	/** @type {{ colons: number, start: number, construct: object, line: number }[]} */
 	const dirStack = [];
-	/** @type {{ start: number, construct: object, line: number }[]} */
+	/** Open environments, each with the line that closes it (closerOf).
+	 *  @type {{ start: number, construct: object, line: number, closeLine: number }[]} */
 	const envStack = [];
+	const pairing = pairingLines(ctx, from);
 	let k = from;
+	// An environment whose closer lay inside a run another block took whole
+	// (an HTML block, a `:::TiKZ` body) closes there all the same, as the
+	// engine closes it — or every closer after it would find it in the way.
+	const closePassed = (before) => {
+		while (envStack.length && envStack[envStack.length - 1].closeLine < before) {
+			const open = envStack.pop();
+			const c = open.closeLine;
+			const cs = ctx.lineStarts[c];
+			ctx.out.folds.push({ start: open.start, end: lineEnd(ctx, c), block: true });
+			closeBlock(ctx, open.construct, open.line, c, { start: cs + Math.max(0, ctx.text.slice(cs, lineEnd(ctx, c)).indexOf('@')), end: lineEnd(ctx, c) });
+		}
+	};
 
 	while (k < ctx.lineCount) {
+		closePassed(k);
 		const ls = ctx.lineStarts[k];
 		const line = lineAt(ctx, k);
 		let m;
@@ -522,19 +538,46 @@ function scanBlocks(ctx, from) {
 		}
 
 		// --- @begin(…) environments ---
-		if ((m = /^[ \t]*(@begin)(\()(\.|<)?([A-Za-z][\w-]*\*?)(>)?(\))/.exec(line))) {
-			if (LATEX_ENVIRONMENTS.test(m[4]) && !m[3]) {
-				k = verbatimEnvironment(ctx, k, 'latex', m);
+		// Spaces and tabs around the name and its sigils are nothing, as in
+		// the engine (begin-end-core.js trims them): `@begin( theorem )` is
+		// `@begin(theorem)` — until 2026-11-27 no environment here (the
+		// owner's ask).
+		if ((m = /^[ \t]*(@begin)(\()[ \t]*(\.|<)?[ \t]*([A-Za-z][\w-]*\*?)[ \t]*(>)?[ \t]*(\))/.exec(line))) {
+			// Paired by name, as the engine pairs them (closerOf), inside the
+			// environment around it. One that pairs with nothing is text in
+			// the engine, and drawn as written here, below — no head, no frame
+			// running on to the end of the note.
+			const top = envStack[envStack.length - 1];
+			const c = closerOf(pairing, k, m[4], top ? top.closeLine : ctx.lineCount);
+			if (c >= 0) {
+				if (LATEX_ENVIRONMENTS.test(m[4]) && !m[3]) {
+					k = verbatimEnvironment(ctx, k, 'latex', m, c);
+					continue;
+				}
+				if (m[4] === 'mermaid' && !m[3]) {
+					k = verbatimEnvironment(ctx, k, 'mermaid', m, c);
+					continue;
+				}
+				const parts = {};
+				const end = environmentZones(ctx, k, m, parts);
+				const construct = environment(ctx, k, m, parts, end);
+				envStack.push({ start: ls, construct, line: k, closeLine: c });
+				region(ctx, ls, end);
+				blank(ctx.buf, ls, end);
+				k += 1;
 				continue;
 			}
-			if (m[4] === 'mermaid' && !m[3]) {
-				k = verbatimEnvironment(ctx, k, 'mermaid', m);
-				continue;
-			}
-			const parts = {};
-			const end = environmentZones(ctx, k, m, parts);
-			const construct = environment(ctx, k, m, parts, end);
-			envStack.push({ start: ls, construct, line: k });
+		}
+
+		// --- @begin(…) that opens nothing ---
+		// One no `@end` of its name closes (above), or one holding no name
+		// (yet) — `@begin()` as ⌥⌘E writes it, a name being typed. The engine
+		// leaves either literal; drawn as source in the environment's
+		// colours, as an unmatched `@end(…)` is — never the bare directive
+		// "begin", which live edit drew as a chip, its `@` hidden (the owner's
+		// report on dev.24, 2026-11-27).
+		if ((m = /^[ \t]*(@begin)(\()([^)]*)(\))/.exec(line))) {
+			const end = environmentZones(ctx, k, m);
 			region(ctx, ls, end);
 			blank(ctx.buf, ls, end);
 			k += 1;
@@ -542,10 +585,13 @@ function scanBlocks(ctx, from) {
 		}
 
 		// --- @end(…) ---
+		// It closes the environment on top only when it is that one's own
+		// closer (closerOf): `@end(b)` never closes `@begin(a)` (the owner's
+		// rule, 2026-11-27 — until then any `@end` closed whatever was open).
 		if ((m = /^[ \t]*(@end)(\()([^)]*)(\))/.exec(line))) {
 			const end = environmentZones(ctx, k, m);
-			const open = envStack.pop();
-			if (open !== undefined) {
+			const open = envStack[envStack.length - 1]?.closeLine === k ? envStack.pop() : null;
+			if (open) {
 				// A *block* fold: collapsing keeps both the `@begin(…)` and the
 				// `@end(…)` lines visible, with a vertical ellipsis between them —
 				// rather than swallowing the closing line (`@end(…)` is not a
@@ -626,6 +672,35 @@ function scanBlocks(ctx, from) {
 
 		k += 1;
 	}
+	closePassed(ctx.lineCount);
+}
+
+
+/**
+ * Every line from `from` on that closerOf weighs (shared/env-pairing.js —
+ * the one rule the scanner, live edit's numbering and the note index share),
+ * in order, each with its name — read once per scan, not once per opener.
+ *
+ * @param {object} ctx
+ * @param {number} from
+ * @returns {{ line: number, begin: boolean, name: string }[]}
+ */
+function pairingLines(ctx, from) {
+	const out = [];
+	// One pass of a native regex over the text, not a line rebuilt from the
+	// masked copy per line (that cost Big.md's scan 1.2 ms of 10.6): a match
+	// whose `@` the copy has blanked is in code or maths, and none.
+	const re = new RegExp(PAIRING_LINE.source, 'gm');
+	re.lastIndex = from < ctx.lineCount ? ctx.lineStarts[from] : ctx.text.length;
+	let line = from;
+	let m;
+	while ((m = re.exec(ctx.text))) {
+		const at = m.index + m[0].indexOf('@');
+		if (ctx.buf[at] !== '@') continue;
+		while (line + 1 < ctx.lineCount && ctx.lineStarts[line + 1] <= m.index) line += 1;
+		out.push({ line, begin: Boolean(m[1]), name: m[2] ?? m[3] });
+	}
+	return out;
 }
 
 /**
@@ -666,7 +741,9 @@ function directiveBlock(ctx, k, colons, m, parts) {
 function environment(ctx, k, m, parts, openEnd) {
 	const ls = ctx.lineStarts[k];
 	const at = ls + m[0].indexOf('@');
-	const nameAt = ls + m[0].indexOf('(') + 1 + (m[3] ? 1 : 0);
+	// The name's first letter: past the `(`, its spaces and a sigil, none of
+	// which can begin a name.
+	const nameAt = ls + m[0].indexOf(m[4], m[0].indexOf('(') + 1);
 	const construct = {
 		kind: 'environment', start: ls, end: ctx.text.length,
 		open: { start: at, end: openEnd }, close: null,
@@ -733,28 +810,27 @@ function verbatimDirective(ctx, k, kind, m) {
  * @param {number} k - The opener's line index.
  * @param {'latex'|'mermaid'} kind
  * @param {RegExpExecArray} m - The opener match.
+ * @param {number} c - Its closer's line index (closerOf): the first
+ *   `@end(name)` of its own name — until 2026-11-27 the first `@end(…)` of
+ *   any name, and with none the body ran to the end of the note.
  * @returns {number} The next line index to scan.
  */
-function verbatimEnvironment(ctx, k, kind, m) {
+function verbatimEnvironment(ctx, k, kind, m, c) {
 	const ls = ctx.lineStarts[k];
 	const parts = {};
 	const openEnd = environmentZones(ctx, k, m, parts);
 	const construct = environment(ctx, k, m, parts, openEnd);
 	consumeLine(ctx, k);
 
-	let c = k + 1;
-	while (c < ctx.lineCount && !/^[ \t]*@end\(/.test(lineAt(ctx, c))) c += 1;
 	verbatimBody(ctx, k, c, kind);
-	if (c < ctx.lineCount) {
-		const em = /^[ \t]*(@end)(\()([^)]*)(\))/.exec(lineAt(ctx, c));
-		const cs = ctx.lineStarts[c];
-		const closeEnd = em ? environmentZones(ctx, c, em) : lineEnd(ctx, c);
-		ctx.out.folds.push({ start: ls, end: lineEnd(ctx, c) });
-		closeBlock(ctx, construct, k, c, {
-			start: cs + lineAt(ctx, c).indexOf('@'), end: closeEnd,
-		});
-		consumeLine(ctx, c);
-	}
+	const em = /^[ \t]*(@end)(\()([^)]*)(\))/.exec(lineAt(ctx, c));
+	const cs = ctx.lineStarts[c];
+	const closeEnd = em ? environmentZones(ctx, c, em) : lineEnd(ctx, c);
+	ctx.out.folds.push({ start: ls, end: lineEnd(ctx, c) });
+	closeBlock(ctx, construct, k, c, {
+		start: cs + lineAt(ctx, c).indexOf('@'), end: closeEnd,
+	});
+	consumeLine(ctx, c);
 	return c + 1;
 }
 
@@ -801,21 +877,19 @@ function environmentZones(ctx, k, m, parts) {
 	at += m[1].length;
 	cap(ctx, at, at + 1, 'jmd-env-paren'); // (
 	at += 1;
-	// Optional sigil, the name, optional closing sigil — group layout
-	// differs between the begin and end regexes, so re-parse the span.
-	const inner = /^(\.|<)?([A-Za-z][\w-]*\*?)?(>)?/.exec(
+	// Optional sigil, the name, optional closing sigil, spaces around each —
+	// group layout differs between the begin and end regexes, so re-parse
+	// the span.
+	const inner = /^([ \t]*)(\.|<)?([ \t]*)([A-Za-z][\w-]*\*?)?([ \t]*)(>)?/.exec(
 		ctx.text.slice(at, ls + m[0].length - 1)
 	);
 	if (inner) {
-		if (inner[1]) cap(ctx, at, at + 1, 'jmd-env-paren');
-		if (inner[2]) {
-			const s = at + (inner[1] ? 1 : 0);
-			cap(ctx, s, s + inner[2].length, 'jmd-env-name');
-		}
-		if (inner[3]) {
-			const s = at + inner[0].length - 1;
-			cap(ctx, s, s + 1, 'jmd-env-paren');
-		}
+		let p = at + inner[1].length;
+		if (inner[2]) { cap(ctx, p, p + 1, 'jmd-env-paren'); p += 1; }
+		p += inner[3].length;
+		if (inner[4]) { cap(ctx, p, p + inner[4].length, 'jmd-env-name'); p += inner[4].length; }
+		p += inner[5].length;
+		if (inner[6]) cap(ctx, p, p + 1, 'jmd-env-paren');
 	}
 	const close = ls + m[0].length - 1;
 	cap(ctx, close, close + 1, 'jmd-env-paren'); // )

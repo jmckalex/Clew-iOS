@@ -40,9 +40,10 @@
 	Nesting: differently-named blocks nest for free (the inner block is just part
 	of the outer block's markdown content and is re-lexed normally).  Only
 	*same-name* nesting needs care, so the tokenizer depth-counts `@begin(name)`
-	against `@end(name)` to find the right closer.  An opener with no matching
-	closer is left literal (with a warning) rather than swallowing the rest of the
-	document or throwing.
+	against `@end(name)` to find the right closer, passing over lines inside
+	fenced code (``` or ~~~), which are code, not openers or closers.  An opener
+	with no matching closer is left literal (with a warning) rather than
+	swallowing the rest of the document or throwing.
 
 	Indentation: openers and closers may sit at any indentation — `@begin`/`@end`
 	are found regardless of leading whitespace — so nested blocks can be indented
@@ -286,8 +287,48 @@ export function createBeginEnd(options = {}) {
 				'gm'
 			);
 			scanRe.lastIndex = openLen;
+
+			// Lines inside fenced code are code, not openers or closers: an
+			// `@end(name)` shown in a code block in the body used to close the
+			// environment there, breaking the fence, and a same-name `@begin(name)`
+			// shown in one added a level the real closer then paid off (the owner,
+			// 2026-11-27: "the quirk in the engine regarding `@end(x)` appearing in
+			// a code block").  A fence is read as marked reads one (its `fences`
+			// rule), so what is passed over is what the page shows as code.  It
+			// opens at a line that starts — after any indentation, since a nested
+			// body is still indented here — with three or more backticks or
+			// tildes; a backtick run only when no backtick follows it on the line,
+			// so a paragraph starting with ```` ```x``` ```` (inline code) opens
+			// nothing.  It closes at a line holding nothing but a run that starts
+			// with the opener's (same character, at least as long; marked lets
+			// further backticks or tildes follow) and spaces, so ```` ```js ````
+			// inside a fence is code, not its end; unclosed, it runs to the end of
+			// src.  (Clew-boss, 2026-11-27: the first rule, Clew's simpler one,
+			// read both of those lines as fences.)  Indented code is not skipped:
+			// indentation is how nested blocks are written.  The scan is the old
+			// one; a match inside a fence is passed over.  inFence(index) advances
+			// the fence state line by line up to the line starting at `index`.
+			let fencePos = openLen, fenceRun = '';
+			const inFence = (index) => {
+				while (fencePos < index) {
+					let nl = src.indexOf('\n', fencePos);
+					if (nl === -1) nl = src.length;
+					const line = src.slice(fencePos, nl);
+					if (fenceRun) {
+						const close = /^\s*([`~]+) *$/.exec(line);
+						if (close && close[1].startsWith(fenceRun)) fenceRun = '';
+					} else {
+						const open = /^\s*(`{3,}|~{3,})([\s\S]*)$/.exec(line);
+						if (open && !(open[1][0] === '`' && open[2].includes('`'))) fenceRun = open[1];
+					}
+					fencePos = nl + 1;
+				}
+				return fenceRun !== '';
+			};
+
 			let depth = 0, closeStart = -1, closeEnd = -1, m;
 			while ((m = scanRe.exec(src)) !== null) {
+				if (inFence(m.index)) continue;               // code, not a closer
 				if (m[1]) {                                   // nested @begin(name)
 					depth++;
 				} else if (depth === 0) {                     // our matching @end(name)

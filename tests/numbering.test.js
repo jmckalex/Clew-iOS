@@ -24,6 +24,29 @@ test('typed words come from the engine: equation parenthesised, capitalised form
 	assert.equal(typedRefText('section', '2.1'), `section${nbsp}2.1`);
 });
 
+test('environments pair as the engine pairs them: one nothing closes is not counted, its label none; @end(b) closes no @begin(a)', () => {
+	// The owner's yes, 2026-11-27 (shared/env-pairing.js): the engine prints
+	// such an opener as text, so the theorem after it is Theorem 1 there —
+	// until then 2 here.
+	let n = num('@begin(theorem){#stray}\nNever closed.\n\n@begin(theorem){#t}\nA\n@end(theorem)\n\n@begin(lemma){#l}\nB\n@end(lemma)\n');
+	assert.deepEqual([n.labels.get('t').number, n.labels.get('l').number], ['1', '2']);
+	assert.equal(n.labels.get('stray'), undefined, 'the stray opener\'s label is none');
+	assert.deepEqual([...n.lines.keys()], [4, 8], 'only the paired openers numbered');
+	// Crossed: the theorem closes at its own @end; the lemma, its closer
+	// outside the theorem, is text.
+	n = num('@begin(theorem){#t}\n@begin(lemma){#l}\nx\n@end(theorem)\n@end(lemma)\n\n@begin(corollary){#c}\ny\n@end(corollary)\n');
+	assert.deepEqual([n.labels.get('t').number, n.labels.get('c').number], ['1', '2']);
+	assert.equal(n.labels.get('l'), undefined);
+	// A closer of another name closes nothing: the label inside the theorem
+	// after it is still the theorem's.
+	n = num('@begin(theorem){#t}\nx\n@end(lemma)\ny @label[inner]\n@end(theorem)\n');
+	assert.equal(n.labels.get('inner').number, '1');
+	assert.equal(n.labels.get('inner').type, 'theorem');
+	// Nor does one with text after it, which the engine reads as no closer.
+	n = num('@begin(theorem){#t}\nx\n@end(theorem) and more\ny @label[inner]\n@end(theorem)\n');
+	assert.equal(n.labels.get('inner').type, 'theorem', 'still inside the theorem');
+});
+
 test('theorem kinds share ONE counter; proof is unnumbered', () => {
 	const n = num('@begin(theorem)[Main]{#t}\nA\n@end(theorem)\n\n@begin(proof){#p}\nB\n@end(proof)\n\n@begin(lemma){#l}\nC\n@end(lemma)\n\n@begin(corollary){id=c}\nD\n@end(corollary)\n');
 	assert.deepEqual([n.labels.get('t').number, n.labels.get('l').number, n.labels.get('c').number], ['1', '2', '3']);
@@ -40,6 +63,17 @@ test('::: forms are the engine\'s generic container: no number, no count, a refe
 	assert.equal(refDisplay(n, 'c', 'ref').state, 'numberless');
 	assert.deepEqual([n.labels.get('g').number, n.labels.get('l').number], ['1', '2'], 'they count nothing');
 	assert.equal(n.lines.has(5), false, 'no head number for :::corollary');
+});
+
+test('the @begin sigils (`.name`, `<name>`) change nothing for a known name; an unknown one counts nothing', () => {
+	// The engine's numbers for this text (vendored 21dee42): 1 1 ?? 2 1 1. An
+	// unknown name is `?` here as it is without the sigil — the engine's
+	// registry, not the sigil, decides (a plugin may register `note`).
+	const n = num('@begin(.figure)[Cap]{#f1}\nF\n@end(figure)\n\n@begin( <lemma> )[L]{#l1}\nL\n@end(<lemma>)\n\n@begin(<note>){#n}\nN\n@end(note)\n\n@begin(theorem){#t}\nT\n@end(theorem)\n\n@begin(<equation>){#e1}\nx=1\n@end(equation)\n\n@begin(<table>)[TC]{#t1}\n| a |\n@end(.table)\n');
+	assert.deepEqual(['f1', 'l1', 'n', 't', 'e1', 't1'].map((k) => refDisplay(n, k, 'ref').text), ['1', '1', '?', '2', '1', '1']);
+	assert.equal(refDisplay(n, 'n', 'ref').state, 'uncounted');
+	assert.equal(n.labels.get('l1').type, 'lemma');
+	assert.equal(headText(n.lines.get(5)), 'Lemma 1');
 });
 
 test('equations: @begin(equation) only; $$ is unnumbered; a label inside is not one', () => {

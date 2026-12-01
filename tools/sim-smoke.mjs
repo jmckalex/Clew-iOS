@@ -86,10 +86,112 @@ async function launch(smoke, { vault, seconds }) {
 	return { phases: [...seen], lines: kvEnd['smoke/lines'] ?? null, error: kvEnd['smoke/error'] ?? null };
 }
 
+// A scenario's `window.__clewSmokeInput` queue (Clew-app's main.js runs it
+// over CDP, real input through Chromium's pipeline), EMULATED in the page:
+// the iPad's web view has no such door. What it is and is not:
+//   - keys are synthetic KeyboardEvents at the focused element, with the
+//     legacy keyCode a real key carries (CodeMirror reads it for ⌥ chords:
+//     a Mac's ⌥⌘E is key "´" on code "KeyE"). Enter, Backspace and Delete
+//     take CodeMirror's own iOS path — held as a pending key, then run
+//     through the keymap — so each waits 300 ms after it;
+//   - text is typed a character at a time with execCommand('insertText'),
+//     which WebKit sends through beforeinput and input as typing does;
+//   - clicks and moves are pointer and mouse events (pointerType 'mouse', a
+//     trackpad's) at document.elementFromPoint, with modifiers and `hold`.
+// Not the touch screen, not the on-screen keyboard, not a hardware
+// keyboard: what those do in WebKit's own input pipeline is a device's to
+// show. Unsupported entries (a frame click, a native menu) are logged as
+// `smoke: input …` and skipped. After the queue, 500 ms, as the Mac waits.
+const INPUT_EMULATION = `
+window.__clewSmokeRunInput = async (queue) => {
+	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+	const NAMED = { Enter: 13, Tab: 9, Backspace: 8, Escape: 27, Delete: 46, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35, PageUp: 33, PageDown: 34, ' ': 32 };
+	const PUNCT = { ';': 186, '=': 187, ',': 188, '-': 189, '.': 190, '/': 191, '\`': 192, '[': 219, ']': 221, "'": 222 };
+	const keyCodeOf = (key, code) => {
+		if (NAMED[key]) return NAMED[key];
+		const m = /^(?:Key([A-Z])|Digit([0-9]))$/.exec(code || '');
+		if (m) return (m[1] || m[2]).charCodeAt(0);
+		if (key.length === 1 && /[a-z0-9]/i.test(key)) return key.toUpperCase().charCodeAt(0);
+		return PUNCT[key] || 0;
+	};
+	const mods = (m) => ({ altKey: Boolean(m & 1), ctrlKey: Boolean(m & 2), metaKey: Boolean(m & 4), shiftKey: Boolean(m & 8) });
+	const key = (type, k, code, m) => {
+		const e = new KeyboardEvent(type, { key: k, code: code || '', bubbles: true, cancelable: true, composed: true, ...mods(m) });
+		const kc = keyCodeOf(k, code);
+		Object.defineProperty(e, 'keyCode', { get: () => kc });
+		Object.defineProperty(e, 'which', { get: () => kc });
+		return e;
+	};
+	const focused = () => document.activeElement || document.body;
+	const point = (at) => {
+		if (at.selector) {
+			const r = document.querySelector(at.selector)?.getBoundingClientRect();
+			return r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+		}
+		return at;
+	};
+	const mouse = (el, type, at, m, extra = {}) => {
+		const init = { bubbles: true, cancelable: true, composed: true, clientX: at.x, clientY: at.y, view: window, ...mods(m), ...extra };
+		const E = type.startsWith('pointer') ? PointerEvent : MouseEvent;
+		return el.dispatchEvent(new E(type, type.startsWith('pointer') ? { pointerId: 1, pointerType: 'mouse', isPrimary: true, ...init } : init));
+	};
+	for (const ev of queue) {
+		if (ev.wait) { await sleep(ev.wait); continue; }
+		if (ev.until) {
+			const t0 = Date.now();
+			const ms = ev.until.ms ?? 15000;
+			while (!document.querySelector(ev.until.selector) && Date.now() - t0 < ms) await sleep(50);
+			if (!document.querySelector(ev.until.selector)) console.log('smoke: until found no ' + ev.until.selector + ' in ' + ms + ' ms');
+			continue;
+		}
+		const at0 = ev.click || ev.tripleClick || ev.move;
+		if (at0) {
+			const at = point(at0);
+			if (!at) { console.log('smoke: input found no ' + at0.selector); continue; }
+			const el = document.elementFromPoint(at.x, at.y);
+			if (!el) { console.log('smoke: input hit nothing at ' + at.x + ',' + at.y); continue; }
+			const m = ev.modifiers || 0;
+			mouse(el, 'pointerover', at, m); mouse(el, 'pointermove', at, m); mouse(el, 'mouseover', at, m); mouse(el, 'mousemove', at, m);
+			if (!ev.move) {
+				const button = ev.button === 'right' ? 2 : 0;
+				for (let n = 1; n <= (ev.tripleClick ? 3 : 1); n++) {
+					mouse(el, 'pointerdown', at, m, { button, buttons: 1 << button });
+					mouse(el, 'mousedown', at, m, { button, buttons: 1 << button, detail: n });
+					if (ev.hold) await sleep(ev.hold);
+					mouse(el, 'pointerup', at, m, { button });
+					mouse(el, 'mouseup', at, m, { button, detail: n });
+					mouse(el, button === 2 ? 'contextmenu' : 'click', at, m, { button, detail: n });
+				}
+			}
+		} else if (typeof ev.text === 'string') {
+			for (const ch of ev.text) {
+				const t = focused();
+				const go = t.dispatchEvent(key('keydown', ch, '', 0));
+				if (go) document.execCommand('insertText', false, ch);
+				focused().dispatchEvent(key('keyup', ch, '', 0));
+				await sleep(25);
+			}
+		} else if (ev.combo) {
+			const { key: k, code, modifiers = 0, text } = ev.combo;
+			const t = focused();
+			const go = t.dispatchEvent(key('keydown', k, code, modifiers));
+			if (go && text) document.execCommand('insertText', false, text === '\\r' ? '\\n' : text);
+			focused().dispatchEvent(key('keyup', k, code, modifiers));
+			if (k === 'Enter' || k === 'Backspace' || k === 'Delete') await sleep(300);
+		} else {
+			console.log('smoke: input skipped ' + JSON.stringify(ev).slice(0, 80));
+			continue;
+		}
+		await sleep(ev.delay ?? 30);
+	}
+	await sleep(500);
+};
+`;
+
 // The frame: waits for the shim, opens the fixture vault if another is open
 // (a fresh page follows; this launch ends there), and otherwise runs the
-// scenario with console.log('smoke-…') collected.
-const frame = (body, { vault, documents }) => `
+// scenario with console.log('smoke-…') collected, then its input queue.
+const frame = (body, { vault, documents }) => `${INPUT_EMULATION}
 const kv = async (key, value) => { await window.__clew.ipc.invoke('clew:kv-set', { key, value }); await window.__clewNative.flush(); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 setTimeout(async () => {
@@ -116,6 +218,7 @@ setTimeout(async () => {
 		await (async () => {
 ${body}
 		})();
+		if (Array.isArray(window.__clewSmokeInput)) await window.__clewSmokeRunInput(window.__clewSmokeInput);
 	} catch (err) {
 		await kv('smoke/error', String(err?.stack ?? err));
 	}

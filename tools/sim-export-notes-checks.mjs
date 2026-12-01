@@ -13,6 +13,12 @@
 //            (pdftotext), none of what is for Clew only; no drawing's PDF
 //   explorer the new PDFs in the explorer at once (the rescan)
 //   files    Show in Files opened the Files app
+// A second run, tools/sim-scenarios/export-root-scenario.js, exports into the
+// VAULT'S OWN ROOT (Clew-app 4505906: the Mac's explorer missed it), over a
+// PDF of the same name already on disk, Keep Both:
+//   root     "Essay 2.pdf" written and in the explorer at once, the old
+//            Essay.pdf as it was; a second note with no clash likewise
+//   root-pdf each new PDF's text is its note's (pdftotext)
 //
 //   node tools/sim-export-notes-checks.mjs <Clew.app> [--out <dir>]
 // Headless; ends with the app uninstalled and the simulator shut down.
@@ -84,6 +90,24 @@ const all = fs.existsSync(pdfs) ? fs.readdirSync(pdfs, { recursive: true }).map(
 verdict('pdfs: the drawing is not a PDF, and nothing else was written', JSON.stringify(all) === JSON.stringify(['Ann 2.pdf', 'Ann.pdf', 'Bob.pdf', 'Week 2', 'Week 2/Cy.pdf']), JSON.stringify(all));
 verdict('explorer: the new PDFs in the vault at once', line('explorer') === 'explorer has [true,true,true,true,false]', line('explorer'));
 verdict('files: Show in Files opened the Files app', line('revealed') === 'revealed visibility=hidden', `${line('revealed')}; ${line('platform')}`);
+// The vault's own root.
+const ROOT_VAULT = 'Root Vault';
+const ROOT_OUT = path.join(OUT, 'root');
+const rootRun = spawnSync(process.execPath, [path.join(root, 'tools', 'sim-smoke.mjs'), appPath, path.join(root, 'tools', 'sim-scenarios', 'export-root-scenario.js'),
+	'--name', ROOT_VAULT, '--seconds', '120', '--out', ROOT_OUT, '--collect', `Documents/${ROOT_VAULT}`,
+	'--default', `ClewSmokeExportDir=${ROOT_VAULT}`, '--default', 'ClewSmokeExisting=keep'], { encoding: 'utf8' });
+process.stdout.write(rootRun.stdout);
+const rootLines = rootRun.stdout.split('\n').filter((l) => l.startsWith('smoke-root: ')).map((l) => l.slice(12));
+const rootLine = (head) => rootLines.find((l) => l.startsWith(head + ' ')) ?? '';
+verdict('root: Keep Both into the vault\'s root, the new PDF in the explorer at once, the old one as it was',
+	rootLine('keep') === 'keep outDir="Root Vault" written=["Essay 2.pdf"] failed=[] replaced=0 row=true'
+	&& rootLine('stand-in') === 'stand-in unchanged=true'
+	&& rootLine('fresh') === 'fresh written=["Other.pdf"] failed=[] row=true', `${rootLine('keep')}; ${rootLine('stand-in')}; ${rootLine('fresh')}`);
+const rootDir = path.join(ROOT_OUT, 'collected', 'Documents', ROOT_VAULT);
+const rootText = (rel) => (fs.existsSync(path.join(rootDir, rel)) ? execFileSync(pdftotext, [path.join(rootDir, rel), '-'], { encoding: 'utf8' }).replace(/\s+/g, ' ').trim() : null);
+verdict('root-pdf: each new PDF in the root is its note (pdftotext)', rootText('Essay 2.pdf')?.includes('A short essay, KEPT.') && rootText('Other.pdf')?.includes('Another, ALSO-KEPT.'),
+	`${JSON.stringify(rootText('Essay 2.pdf'))}; ${JSON.stringify(rootText('Other.pdf'))}`);
+
 const failed = verdicts.filter((v) => !v.ok).length;
 fs.writeFileSync(path.join(OUT, 'verdicts.json'), JSON.stringify(verdicts, null, '\t'));
 console.log(`${verdicts.length - failed}/${verdicts.length} passed; results in ${OUT}`);
