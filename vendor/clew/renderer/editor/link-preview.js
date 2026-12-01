@@ -44,7 +44,7 @@ const MAX_H = 360;
 /** Messages a preview may send that the host acts on. */
 const FOLLOWED = new Set(['link-click', 'external-link', 'open-external-file']);
 
-/** Where a link followed from the popover opens: Settings → Appearance. */
+/** Where a link followed from the popover opens: Settings → Editor → Links. */
 const opens = () => (settingsStore.get('linkPreviewOpens') === 'this-tab' ? 'this-tab' : 'new-tab');
 
 /** A spec's identity: the same key re-shows without a reload. */

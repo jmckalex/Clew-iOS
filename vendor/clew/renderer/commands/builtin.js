@@ -13,6 +13,7 @@
 import { registerCommand, buildContext, allCommands, isEnabled, effectiveKeymap } from './registry.js';
 import { openSearchPanel } from '@codemirror/search';
 import { deleteGroupForward } from '@codemirror/commands';
+import { EditorView } from '@codemirror/view';
 import { registerFormatCommands, activeEditorView, activeMainView, formatTableKeepingCell, needsEditor } from './format.js';
 import { formatTableAtCursor } from '../editor/tables.js';
 import { fillAtCursor } from '../editor/fill.js';
@@ -37,6 +38,7 @@ import { convertVault, undoConversion } from '../colon-conversion.js';
 import { exportNotesAsPdf } from '../export-notes.js';
 import { ipc, CH } from '../ipc.js';
 
+const IS_MAC = typeof navigator !== 'undefined' && navigator.platform.startsWith('Mac');
 const needsVault = (ctx) => ctx.vaultOpen;
 const needsNote = (ctx) => ctx.notePath !== null;
 
@@ -163,6 +165,16 @@ export function registerBuiltinCommands() {
 			run: () => {
 				const view = activeEditorView();
 				if (view) deleteGroupForward(view);
+			} },
+		// Emacs's C-l on the Mac's Ctrl-L (the owner's ask 2026-11-29: until
+		// then CodeMirror's own select-line): the cursor's line to the middle
+		// of the pane — in a table cell, the cell's. Off the Mac, Ctrl-L is
+		// Mod-L, Toggle task's, so there it has no key unless one is given.
+		{ id: 'editor:recenter', name: 'Center the cursor’s line in the pane', hotkeys: IS_MAC ? ['Ctrl-l'] : [],
+			when: needsEditor,
+			run: () => {
+				const view = activeMainView();
+				if (view) view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' }) });
 			} },
 		{ id: 'file:save', name: 'Save note', hotkeys: ['Mod-s'], when: needsNote,
 			run: (ctx) => editorPool.flush(ctx.activeTab.id) },

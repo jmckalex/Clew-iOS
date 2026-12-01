@@ -16,7 +16,7 @@
  *     \begin{align*} \R \subseteq \C \end{align*}
  *     ```
  *
- * The fragments themselves are written in Settings → TeX fragments, in two
+ * The fragments themselves are written in Settings → Export & PDF → TeX fragments, in two
  * scopes: the GLOBAL ones (<userData>/clew-settings.json, yours on this
  * machine, offered in every vault) and THIS VAULT's (.clew/vault-settings
  * .json, which travel with the vault to another machine or another person).

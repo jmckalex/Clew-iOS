@@ -85,7 +85,7 @@ function resolveBibFile(value, bibDir, root) {
 	return { path: inVault ? rel.split(nodePath.sep).join('/') : abs, inVault, exists: Boolean(found) };
 }
 
-/** Settings → General → Trusted vaults: every vault this device has
+/** Settings → Trusted vaults: every vault this device has
  *  decided on, newest decision first, with whether a window has it open. */
 function trustedVaultsList() {
 	const open = new Map(allSessions().filter((x) => x.vaults.root).map((x) => [identityKey(x.vaults.root), x]));
@@ -454,7 +454,7 @@ export function registerIpc() {
 			globalDir: paths.globalPlugins,
 		});
 	});
-	// Settings → General → Trusted vaults: every vault this device has
+	// Settings → Trusted vaults: every vault this device has
 	// decided on, and whether a window has it open.
 	handleGlobal(CH.TRUSTED_VAULTS_LIST, () => trustedVaultsList());
 	// Revoke, trust or forget one of them. A vault open in a window goes

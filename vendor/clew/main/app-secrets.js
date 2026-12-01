@@ -113,7 +113,7 @@ export function createSecretStore({ file, cipher, persist = true }) {
 			};
 		},
 
-		/** How many secrets an app keeps here (Settings → Apps). */
+		/** How many secrets an app keeps here (Settings → This vault → Apps). */
 		count(vault, id) {
 			return Object.keys(entry(vault, id) ?? {}).length;
 		},

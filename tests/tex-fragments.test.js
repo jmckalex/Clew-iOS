@@ -167,7 +167,7 @@ test('the directive and the environment take the attribute too', () => {
 test('a name nothing defines refuses the figure, and says which name', () => {
 	const { refusal } = applyTexFragments('latex', '$\\R$', { 'clew-fragments': 'math macros, typo' }, table);
 	assert.match(refusal, /TeX fragment not defined here: “typo”/);
-	assert.match(refusal, /Settings → TeX fragments/);
+	assert.match(refusal, /Settings → Export & PDF → TeX fragments/);
 });
 
 test('several missing names are all reported, and the plural is right', () => {

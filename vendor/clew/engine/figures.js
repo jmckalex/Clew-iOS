@@ -32,9 +32,10 @@
 // highlight.js does not ship.
 //
 // Every TeX one of them also takes `clew-fragments='math macros, colours'`:
-// named preamble text, written once in Settings → TeX fragments and inserted
-// into the figure's preamble here, so the same \newcommand block does not
-// have to be copied into every fence (applyTexFragments, below;
+// named preamble text, written once in Settings → Export & PDF → TeX
+// fragments and inserted into the figure's preamble here, so the same
+// \newcommand block does not have to be copied into every fence
+// (applyTexFragments, below;
 // tex-fragments.js owns the names and which scope wins).
 //
 // The last three ALREADY work in jmarkdown: vendor/jmarkdown/src/tikz.js and
@@ -320,7 +321,7 @@ function applyNoteFont(kind, source, attrs) {
  * `clew-fragments='math macros, colours'` on any TeX block: the named
  * fragments' text is inserted into the figure's preamble, so a note's
  * figures share one copy of the macros instead of each carrying their own.
- * The fragments are written in Settings → TeX fragments and resolved by
+ * The fragments are written in Settings → Export & PDF → TeX fragments and resolved by
  * tex-fragments.js (this vault's shadow the global ones).
  *
  * Where the text goes is the same three-way choice `font=note` makes, and
@@ -359,7 +360,7 @@ export function applyTexFragments(kind, source, attrs, table = null) {
 		return {
 			source, attrs: rest,
 			refusal: `${missing.length > 1 ? 'TeX fragments' : 'TeX fragment'} not defined `
-				+ `here: ${which}. Fragments are written in Settings → TeX fragments — this `
+				+ `here: ${which}. Fragments are written in Settings → Export & PDF → TeX fragments — this `
 				+ 'vault\'s travel with the vault, the global ones are yours on this machine.',
 		};
 	}

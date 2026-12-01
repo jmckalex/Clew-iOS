@@ -36,7 +36,7 @@ come back, and ⌘Z still works.
   updating as you pause — $e^{i\pi} + 1 = 0$ is one to try. *Esc* puts it
   away until you leave that formula.
 - **Hover** a link to peek at it: [[Welcome#The guide]] shows just that
-  section, rendered, in a popover — in every mode. Settings → Appearance
+  section, rendered, in a popover — in every mode. Settings → Editor
   can make it wait for ⌘, or turn it off.
 - **Paste or drop** images and files straight into a note — they're saved
   to the attachment folder and embedded (see [[Attachments and Files]]).

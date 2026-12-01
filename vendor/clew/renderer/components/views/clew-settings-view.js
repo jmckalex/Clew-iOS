@@ -8,8 +8,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// <clew-settings-view>: a settings tab — appearance, daily notes/templates,
-// and the hotkey editor (records chords straight into settings overrides).
+// <clew-settings-view>: a settings tab — a sidebar of pages (the owner's
+// ask 2026-11-29: General, Editor, Live edit, Reading, Export & PDF, Files &
+// Diary, Callouts, Office documents, Shell, Hotkeys; then this vault's page
+// and Trusted vaults), each a title, a line saying what it holds, and its
+// settings under headings; a search box over them all (settings-search.js);
+// the hotkey editor records chords straight into settings overrides.
 import { ClewElement } from '../base/clew-element.js';
 import { settingsStore } from '../../state/settings-store.js';
 import { vaultStore } from '../../state/vault-store.js';
@@ -25,8 +29,12 @@ import { TOOLBAR_GROUPS } from '../../editor/toolbar/toolbar-spec.js';
 import { calloutsSection } from './settings-callouts.js';
 import { LATEX_ENGINE_SETTING } from '../../../shared/latex-engine-setting.js';
 import { DEVICE } from '../../lib/device-name.js';
+import { settingsPage, rememberSettingsPage, onSettingsPageRequest } from '../../settings-page.js';
+import { searchTerms, matchesAll, matchRanges, searchUnits } from './settings-search.js';
 
 const isMac = navigator.platform.startsWith('Mac');
+/** The CSS highlight a settings search paints its words with (panels.css). */
+const HIGHLIGHT = 'clew-settings-match';
 
 export function prettyChord(chord) {
 	return chord
@@ -50,8 +58,20 @@ class ClewSettingsView extends ClewElement {
 	#fragmentScopes = new Map();
 	/** Settings → Callouts (settings-callouts.js), disposed with the DOM. */
 	#callouts = null;
+	/** The pages: { id, label, group?, intro, sections, el, item, count }. */
+	#pages = [];
+	/** The page showing (settings-page.js remembers it). */
+	#page = null;
+	/** What the search box holds, and the hotkeys' share of it. */
+	#query = '';
+	#hotkeyTerms = null;
+	#searchInput = null;
+	#main = null;
+	#scroll = null;
 
 	subscribe() {
+		// A page asked for (actions.openSettings(page)) while this is open.
+		this.listen({ on: (_event, fn) => onSettingsPageRequest(fn) }, 'request', (id) => this.#show(id));
 		this.listen(settingsStore, 'settings-changed', () => {
 			// Re-render only when not mid-edit in a text field.
 			if (!this.contains(document.activeElement) || this.#recordingId) return;
@@ -63,36 +83,77 @@ class ClewSettingsView extends ClewElement {
 		// this component's to free (mini-editor.js is not the pool).
 		this.#dropFragmentEditors();
 		this.classList.add('settings-view');
-		this.innerHTML = '<div class="settings-scroll"></div>';
-		const scroll = this.firstElementChild;
-		scroll.append(
-			this.#section('Appearance', [
+		this.replaceChildren();
+		const mod = isMac ? '⌘' : 'Ctrl+';
+		const general = [
+			this.#group('Appearance', [
 				this.#selectRow('Theme', 'theme', [['dark', 'Dark'], ['light', 'Light']]),
+			]),
+			this.#group('Opening', [
 				this.#selectRow('New note tabs open in', 'newTabMode',
 					[['source', 'Source mode'], ['live', 'Live edit'], ['reading', 'Reading mode']]),
 				this.#selectRow('Explorer click opens files', 'explorerOpenMode',
 					[['new-tab', 'In a new tab'], ['replace', 'In the current tab (Obsidian-style)']]),
+			]),
+			this.#group('Updates', [
+				this.#selectRow('Check for updates once a day', 'updateCheck', [['on', 'On'], ['off', 'Off']]),
+				this.#hint('Clew asks clew-app.com whether a newer version exists and, if so, says so, '
+					+ 'with a link to download it. Nothing is sent but the request itself, and nothing '
+					+ 'is installed for you. Help → Check for Updates… asks at any time.'),
+			]),
+		];
+		const editor = [
+			this.#group('Text', [
 				this.#numberRow('Editor font size (px)', 'editorFontSize', 16, 10, 28),
 				this.#numberRow('Editor line width (em)', 'editorLineWidth', 44, 20, 120),
 				this.#numberRow('Fill column (hard-wrap)', 'fillColumn', 72, 40, 120),
 				this.#checkRow('Auto-fill while typing', 'autoFill'),
-				...this.#spellRows(),
+			]),
+			this.#group('Spelling', this.#spellRows()),
+			this.#group('Links', [
 				this.#selectRow('Link previews on hover', 'linkPreview',
-					[['hover', 'Always'], ['mod', navigator.platform.startsWith('Mac') ? 'With ⌘ held' : 'With Ctrl held'], ['off', 'Off']]),
+					[['hover', 'Always'], ['mod', isMac ? 'With ⌘ held' : 'With Ctrl held'], ['off', 'Off']]),
 				this.#selectRow('Links followed from a link preview open', 'linkPreviewOpens',
 					[['new-tab', 'In a new tab'], ['this-tab', 'In the current tab']]),
 				this.#hint(`Its Open button, its “No note called …” card, and a link clicked inside it. `
-					+ `${navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'}-click does the other; a PDF opens as a PDF link does.`),
+					+ `${isMac ? '⌘' : 'Ctrl'}-click does the other; a PDF opens as a PDF link does.`),
+			]),
+			this.#group('Maths and diagrams', [
 				this.#selectRow('Live preview of maths and diagrams while editing', 'previewPane',
 					[['on', 'On'], ['off', 'Off']]),
-				this.#selectRow('Paragraphs', 'readingParagraphs',
-					[['spaced', 'Spaced'], ['indented', 'Indented (book style)']]),
-				this.#hint('How paragraphs are set apart in reading view, its PDF and live edit: by a line of space, '
-					+ 'or, as in a book, by indenting each new one — the first after a heading, a list or another block not.'),
-				this.#selectRow('Footnotes in the margin (sidenotes)', 'sidenotes',
-					[['auto', 'When the pane is wide enough'], ['on', 'Always'], ['off', 'Never']]),
+			]),
+			this.#group('Toolbar', [
+				this.#selectRow('Show the toolbar', 'editorToolbar',
+					[['live', 'In live edit'], ['always', 'In live edit and source mode'], ['never', 'Never']]),
+				this.#checkRow('Selection bubble over selected text', 'selectionBubble'),
+				this.#checkRow('// menu: type // for the Format menu', 'slashCommands'),
+				this.#toolbarGroupsRow(),
+			]),
+		];
+		const liveEdit = [this.#group(null, [
+			this.#selectRow(`${mod}E returns from reading mode to`, 'defaultEditMode',
+				[['source', 'Source mode'], ['live', 'Live edit']]),
+			this.#selectRow('Reveal syntax for', 'liveReveal',
+				[['construct', 'The construct under the cursor'], ['line', 'The whole line']]),
+			this.#checkRow('Typeset math in place', 'liveRenderMath'),
+			this.#checkRow('Render diagram and query fences in place', 'liveRenderFences'),
+			this.#checkRow('Render embeds and media in place', 'liveRenderEmbeds'),
+			this.#numberRow('Rendered blocks kept alive (advanced)', 'liveFrameCap', 16, 4, 64),
+		])];
+		const reading = [this.#group(null, [
+			this.#selectRow('Paragraphs', 'readingParagraphs',
+				[['spaced', 'Spaced'], ['indented', 'Indented (book style)']]),
+			this.#hint('How paragraphs are set apart in reading view, its PDF and live edit: by a line of space, '
+				+ 'or, as in a book, by indenting each new one — the first after a heading, a list or another block not.'),
+			this.#selectRow('Footnotes in the margin (sidenotes)', 'sidenotes',
+				[['auto', 'When the pane is wide enough'], ['on', 'Always'], ['off', 'Never']]),
+		])];
+		const exports = [
+			this.#group('PDF', [
 				this.#selectRow('PDF paper size (reading-view export)', 'printPaperSize',
 					[['a4', 'A4'], ['letter', 'US Letter'], ['legal', 'US Legal'], ['tabloid', 'Tabloid']]),
+			]),
+			this.#group('LaTeX', [
 				this.#selectRow(LATEX_ENGINE_SETTING.label, 'latexEngine',
 					[['auto', 'Automatic'], ['pdflatex', 'pdfLaTeX'], ['lualatex', 'LuaLaTeX'], ['xelatex', 'XeLaTeX']]),
 				this.#hint('Automatic reads the exported document: one that loads fontspec, unicode-math, '
@@ -116,30 +177,16 @@ class ClewSettingsView extends ClewElement {
 					+ `${DEVICE} does not trust, HTML and LaTeX exports always draw figures with the built-in `
 					+ 'TeX, and there is no PDF via LaTeX — it would run your TeX installation over the '
 					+ 'vault\'s own TeX; the reading-view PDF needs no TeX.'),
-				this.#textRow('Shell panel font', 'shellFont', 'e.g. MesloLGS NF — blank for the default'),
-				this.#hint('A monospace family for the shell panel — your terminal\'s, say. Blank uses '
-					+ 'Clew\'s monospace font. Prompt symbols (Powerline and Nerd Font glyphs) come from '
-					+ 'the common Nerd Font and Powerline families, tried after the monospace face when '
-					+ 'installed; name any other such font here.'),
 			]),
-			this.#section('Live edit', [
-				this.#selectRow('⌘E returns from reading mode to', 'defaultEditMode',
-					[['source', 'Source mode'], ['live', 'Live edit']]),
-				this.#selectRow('Reveal syntax for', 'liveReveal',
-					[['construct', 'The construct under the cursor'], ['line', 'The whole line']]),
-				this.#checkRow('Typeset math in place', 'liveRenderMath'),
-				this.#checkRow('Render diagram and query fences in place', 'liveRenderFences'),
-				this.#checkRow('Render embeds and media in place', 'liveRenderEmbeds'),
-				this.#numberRow('Rendered blocks kept alive (advanced)', 'liveFrameCap', 16, 4, 64),
+			this.#texFragmentsSection(),
+			this.#group('PDF viewer', [...this.#cjkFontRow()]),
+		];
+		const files = [
+			this.#group('Files', [
+				this.#textRow('Attachment folder', 'attachmentFolder', 'Attachments'),
+				this.#textRow('Templates folder', 'templatesFolder', 'Templates'),
 			]),
-			this.#section('Editor toolbar', [
-				this.#selectRow('Show the toolbar', 'editorToolbar',
-					[['live', 'In live edit'], ['always', 'In live edit and source mode'], ['never', 'Never']]),
-				this.#checkRow('Selection bubble over selected text', 'selectionBubble'),
-				this.#checkRow('// menu: type // for the Format menu', 'slashCommands'),
-				this.#toolbarGroupsRow(),
-			]),
-			this.#section('Diary', [
+			this.#group('Diary', [
 				this.#selectRow('Mode', 'diaryMode',
 					[['files', 'One note per day'], ['log', 'Single log note']]),
 				this.#textRow('Log note (log mode)', 'diaryLogFile', 'Diary.md'),
@@ -147,24 +194,244 @@ class ClewSettingsView extends ClewElement {
 				this.#textRow('Date format', 'dailyNoteFormat', 'YYYY-MM-DD'),
 				this.#textRow('Template note (optional)', 'dailyNoteTemplate', ''),
 			]),
-			this.#section('PDF viewer', [...this.#cjkFontRow()]),
-			this.#section('Office documents', [...this.#officeEngineRow()]),
-			this.#section('Files', [
-				this.#textRow('Attachment folder', 'attachmentFolder', 'Attachments'),
-				this.#textRow('Templates folder', 'templatesFolder', 'Templates'),
-			]),
-			this.#texFragmentsSection(),
-			(this.#callouts = calloutsSection((title, rows) => this.#section(title, rows))).element,
-			this.#section('Updates', [
-				this.#selectRow('Check for updates once a day', 'updateCheck', [['on', 'On'], ['off', 'Off']]),
-				this.#hint('Clew asks clew-app.com whether a newer version exists and, if so, says so, '
-					+ 'with a link to download it. Nothing is sent but the request itself, and nothing '
-					+ 'is installed for you. Help → Check for Updates… asks at any time.'),
-			]),
-			this.#vaultSection(),
-			this.#trustedVaultsSection(),
-			this.#hotkeysSection(),
-		);
+		];
+		this.#callouts = calloutsSection((title, rows) => this.#section(title, rows));
+		const office = [this.#group(null, [...this.#officeEngineRow()])];
+		const shell = [this.#group(null, [
+			this.#textRow('Shell panel font', 'shellFont', 'e.g. MesloLGS NF — blank for the default'),
+			this.#hint('A monospace family for the shell panel — your terminal\'s, say. Blank uses '
+				+ 'Clew\'s monospace font. Prompt symbols (Powerline and Nerd Font glyphs) come from '
+				+ 'the common Nerd Font and Powerline families, tried after the monospace face when '
+				+ 'installed; name any other such font here.'),
+		])];
+		const vaultName = vaultStore.vault?.name ?? 'No vault open';
+		this.#pages = [
+			{ id: 'general', label: 'General', intro: 'How Clew looks and opens things, and whether it looks for updates.', sections: general },
+			{ id: 'editor', label: 'Editor', intro: 'Writing in source mode and live edit.', sections: editor },
+			{ id: 'live-edit', label: 'Live edit', intro: 'What live edit draws in place, and how much of the source it shows.', sections: liveEdit },
+			{ id: 'reading', label: 'Reading', intro: 'Reading view and its PDF.', sections: reading },
+			{ id: 'export', label: 'Export & PDF', intro: 'Exports to HTML, LaTeX and PDF, the TeX they use, and the PDF viewer.', sections: exports },
+			{ id: 'files', label: 'Files & Diary', intro: 'Where new attachments and templates go, and the diary.', sections: files },
+			{ id: 'callouts', label: 'Callouts', intro: 'More kinds of callout than the built-in ones, for every vault or for this one.', sections: [this.#callouts.element] },
+			{ id: 'office', label: 'Office documents', intro: 'Word, Excel and PowerPoint documents, opened and edited in Clew.', sections: office },
+			{ id: 'shell', label: 'Shell', intro: `The shell panel (${isMac ? '⌃`' : 'Ctrl+`'}).`, sections: shell },
+			{ id: 'hotkeys', label: 'Hotkeys', intro: 'Every command and its keys.', sections: [this.#hotkeysSection()] },
+			{ id: 'vault', label: vaultName, group: 'vault', intro: `This vault’s own settings, kept in it, and what ${DEVICE} lets it run.`, sections: [this.#vaultSection()] },
+			{ id: 'trusted-vaults', label: 'Trusted vaults', group: 'vault', intro: `Which vaults may run their own code on ${DEVICE}.`, sections: [this.#trustedVaultsSection()] },
+		];
+
+		const nav = document.createElement('nav');
+		nav.className = 'settings-nav';
+		nav.setAttribute('aria-label', 'Settings');
+		const search = document.createElement('div');
+		search.className = 'settings-search';
+		search.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">'
+			+ '<circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg>';
+		const input = document.createElement('input');
+		input.type = 'search';
+		input.placeholder = 'Search settings';
+		input.spellcheck = false;
+		input.setAttribute('aria-label', 'Search settings');
+		input.value = this.#query;
+		input.addEventListener('input', () => this.#search(input.value));
+		input.addEventListener('keydown', (e) => {
+			e.stopPropagation();
+			if (e.key === 'Escape' && input.value) { e.preventDefault(); input.value = ''; this.#search(''); }
+		});
+		search.append(input);
+		nav.append(search);
+		this.#searchInput = input;
+		const main = document.createElement('div');
+		main.className = 'settings-main';
+		const scroll = document.createElement('div');
+		scroll.className = 'settings-scroll';
+		main.append(scroll);
+		this.#main = main;
+		this.#scroll = scroll;
+		const results = document.createElement('h1');
+		results.className = 'settings-results-title';
+		const none = document.createElement('p');
+		none.className = 'settings-no-results';
+		scroll.append(results, none);
+		let groupLabel = null;
+		for (const page of this.#pages) {
+			const heading = page.group === 'vault' ? 'This vault' : 'Clew';
+			if (heading !== groupLabel) {
+				const h = document.createElement('div');
+				h.className = 'settings-nav-group';
+				h.textContent = heading;
+				nav.append(h);
+				groupLabel = heading;
+			}
+			const item = document.createElement('button');
+			item.type = 'button';
+			item.className = 'settings-nav-item';
+			item.dataset.page = page.id;
+			const name = document.createElement('span');
+			name.className = 'settings-nav-label';
+			name.textContent = page.label;
+			const count = document.createElement('span');
+			count.className = 'settings-nav-count';
+			item.append(name, count);
+			item.addEventListener('click', () => {
+				if (this.#query) { input.value = ''; this.#search(''); }
+				this.#show(page.id);
+			});
+			nav.append(item);
+			page.item = item;
+			page.count = count;
+			const el = document.createElement('div');
+			el.className = 'settings-page';
+			el.dataset.page = page.id;
+			const title = document.createElement('h1');
+			title.className = 'settings-page-title';
+			title.textContent = page.label;
+			const intro = document.createElement('p');
+			intro.className = 'settings-page-intro';
+			intro.textContent = page.intro;
+			el.append(title, intro);
+			for (const section of page.sections) {
+				// A section whose heading is the page's own (Callouts, Hotkeys,
+				// the vault's, Trusted vaults) shows none; in a search its crumb
+				// is the page's name alone.
+				const h2 = section.querySelector(':scope > h2');
+				const group = h2 && page.sections.length > 1 ? h2.textContent : '';
+				if (h2 && !group) h2.classList.add('settings-heading-page');
+				const crumb = document.createElement('p');
+				crumb.className = 'settings-crumb';
+				crumb.innerHTML = '<b></b>';
+				crumb.firstChild.textContent = page.label;
+				if (group) crumb.append(` › ${group}`);
+				section.prepend(crumb);
+				section.dataset.group = group;
+				el.append(section);
+			}
+			page.el = el;
+			scroll.append(el);
+		}
+		this.append(nav, main);
+		const wanted = this.#page ?? settingsPage();
+		this.#activate(this.#pages.some((p) => p.id === wanted) ? wanted : this.#pages[0].id);
+		if (this.#query) this.#search(this.#query);
+	}
+
+	/** A group of rows under a heading (none for a page of one group). */
+	#group(title, rows) {
+		if (title) return this.#section(title, rows);
+		const section = document.createElement('section');
+		section.className = 'settings-section';
+		section.append(...rows);
+		return section;
+	}
+
+	/** Show page `id` (the sidebar, or a request — settings-page.js),
+	 *  ending a search, from its top. */
+	#show(id) {
+		if (!this.#pages.some((p) => p.id === id)) return;
+		if (this.#query && this.#searchInput) { this.#searchInput.value = ''; this.#search(''); }
+		this.#activate(id);
+		if (this.#main) this.#main.scrollTop = 0;
+	}
+
+	/** Mark page `id` as the one showing. */
+	#activate(id) {
+		const page = this.#pages.find((p) => p.id === id);
+		if (!page) return;
+		this.#page = id;
+		rememberSettingsPage(id);
+		for (const p of this.#pages) {
+			p.el.classList.toggle('is-active', p === page);
+			p.item.classList.toggle('is-active', p === page);
+			if (p === page) p.item.setAttribute('aria-current', 'page');
+			else p.item.removeAttribute('aria-current');
+		}
+	}
+
+	/**
+	 * Filter every page by the words typed (settings-search.js): a setting
+	 * shows when its label, its value's names or its hints hold them all, a
+	 * whole group when its heading or its page's name does; each shown group
+	 * under "Page › Group", the sidebar counting each page's and dimming the
+	 * rest, the words highlighted. Hotkeys are the commands whose names
+	 * match. Empty: the page as it was.
+	 */
+	#search(query) {
+		this.#query = query;
+		const terms = searchTerms(query);
+		const searching = terms.length > 0;
+		this.classList.toggle('is-searching', searching);
+		this.#hotkeyTerms = null;
+		let total = 0;
+		for (const page of this.#pages ?? []) {
+			let n = 0;
+			const pageHit = searching && matchesAll(page.label, terms);
+			for (const section of page.sections) {
+				if (!searching) continue;
+				const groupHit = pageHit || matchesAll(section.dataset.group, terms);
+				let shown = 0;
+				if (section.dataset.search === 'hotkeys') {
+					// The commands whose names hold the words (all of them when
+					// the page's name does), and the list's own filter hidden.
+					this.#hotkeyTerms = groupHit ? null : terms;
+					this.#renderHotkeyList(section.querySelector('.hotkey-list'));
+					shown = section.querySelectorAll('.hotkey-row').length;
+					section.querySelector('.hotkey-filter')?.classList.toggle('search-miss', !groupHit);
+				} else {
+					const { lead, units } = searchUnits(section.children);
+					for (const el of lead) el.classList.toggle('search-miss', !groupHit);
+					for (const unit of units) {
+						const hidden = unit[0].hidden;
+						const hit = !hidden && (groupHit || matchesAll(unit.map((el) => el.textContent).join(' '), terms));
+						for (const el of unit) el.classList.toggle('search-miss', !hit);
+						if (hit) shown++;
+					}
+				}
+				section.classList.toggle('search-miss', shown === 0);
+				n += shown;
+			}
+			page.el.classList.toggle('search-miss', searching && n === 0);
+			page.count.textContent = searching && n ? String(n) : '';
+			page.item.classList.toggle('is-dim', searching && n === 0);
+			total += n;
+		}
+		if (!searching) {
+			const hotkeys = this.querySelector('.hotkey-list');
+			if (hotkeys) this.#renderHotkeyList(hotkeys);
+		}
+		const title = this.querySelector('.settings-results-title');
+		const none = this.querySelector('.settings-no-results');
+		if (title) title.textContent = searching ? `Settings matching “${query.trim()}”` : '';
+		if (none) {
+			none.textContent = searching && !total ? 'No setting matches. Try fewer or shorter words.' : '';
+			none.hidden = !(searching && !total);
+		}
+		this.#highlight(searching ? terms : []);
+		if (this.#main) this.#main.scrollTop = 0;
+	}
+
+	/** The words, highlighted where a search shows them (the CSS Custom
+	 *  Highlight API: no text of the settings is rewritten). */
+	#highlight(terms) {
+		const highlights = globalThis.CSS?.highlights;
+		if (!highlights || typeof Highlight !== 'function') return;
+		if (!terms.length || !this.#scroll) { highlights.delete(HIGHLIGHT); return; }
+		const ranges = [];
+		const walker = document.createTreeWalker(this.#scroll, NodeFilter.SHOW_TEXT, {
+			acceptNode: (node) => {
+				const el = node.parentElement;
+				if (!el || el.closest('select, option, input, textarea, script, style, .cm-editor, .settings-results-title')) return NodeFilter.FILTER_REJECT;
+				return el.closest('.search-miss') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+			},
+		});
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			for (const [from, to] of matchRanges(node.data, terms)) {
+				const range = document.createRange();
+				range.setStart(node, from);
+				range.setEnd(node, to);
+				ranges.push(range);
+			}
+		}
+		highlights.set(HIGHLIGHT, new Highlight(...ranges));
 	}
 
 	// ---- per-vault settings (.clew/vault-settings.json) --------------------
@@ -967,7 +1234,15 @@ class ClewSettingsView extends ClewElement {
 			ask();
 		});
 		ask();
-		return [this.#checkRow('Check spelling', 'spellcheck'), hint, row, languagesHint];
+		const autoHint = this.#hint('As a word is finished — by the space or Enter after it, past any punctuation — '
+			+ 'a near miss the spell checker marks (one letter wrong, missing or extra, or two swapped) becomes its '
+			+ 'first suggestion. Never in code, maths, citations, links, file names or paths, nor a capitalised word '
+			+ 'except at a sentence’s start. '
+			+ `${mod ? '⌘' : 'Ctrl+'}Z undoes a correction; Backspace straight after one puts back what you typed, `
+			+ `and that word is left alone for the rest of the session (${mod ? 'Learn Spelling' : 'Add to Dictionary'}, `
+			+ 'on its right-click menu, keeps it for good). Needs Check spelling.');
+		return [this.#checkRow('Check spelling', 'spellcheck'), hint, row, languagesHint,
+			this.#checkRow('Correct spelling automatically', 'autocorrect'), autoHint];
 	}
 
 	/** A settings-hint paragraph under the row before it. */
@@ -1080,6 +1355,7 @@ class ClewSettingsView extends ClewElement {
 	#hotkeysSection() {
 		const section = document.createElement('section');
 		section.className = 'settings-section';
+		section.dataset.search = 'hotkeys';
 		const heading = document.createElement('h2');
 		heading.textContent = 'Hotkeys';
 		const filter = document.createElement('input');
@@ -1106,7 +1382,8 @@ class ClewSettingsView extends ClewElement {
 	#renderHotkeyList(list) {
 		const overrides = settingsStore.get('hotkeys') ?? {};
 		const commands = allCommands()
-			.filter((c) => !this.#filter || c.name.toLowerCase().includes(this.#filter.toLowerCase()))
+			.filter((c) => (this.#hotkeyTerms ? matchesAll(c.name, this.#hotkeyTerms)
+				: !this.#filter || c.name.toLowerCase().includes(this.#filter.toLowerCase())))
 			.sort((a, b) => a.name.localeCompare(b.name));
 
 		// Conflicts: any chord claimed by more than one command's EFFECTIVE set.
@@ -1204,6 +1481,7 @@ class ClewSettingsView extends ClewElement {
 	cleanup() {
 		this.#recorderCleanup?.();
 		this.#dropFragmentEditors();
+		globalThis.CSS?.highlights?.delete(HIGHLIGHT);
 	}
 
 	#dropFragmentEditors() {

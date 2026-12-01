@@ -100,7 +100,7 @@ blockquote {
 	border-left: 3px solid var(--preview-border);
 	color: var(--preview-muted);
 }
-/* Paragraphs set apart by indents, as in a book (Settings → Appearance →
+/* Paragraphs set apart by indents, as in a book (Settings → Reading →
    Paragraphs, the owner's choice 2026-11-28; renderer/lib/preview-look.js and
    the print view put it on <html>): no space between paragraphs, and a new
    one indented when it follows another paragraph or a quote — never the first

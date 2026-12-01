@@ -516,7 +516,7 @@ body[data-theme='light'] .le-frame { color-scheme: light; }
 }
 .le-sidenote-number { font-weight: 600; color: var(--clew-accent); }
 
-/* Book-style paragraphs (Settings → Appearance → Paragraphs: indented): a new
+/* Book-style paragraphs (Settings → Reading → Paragraphs: indented): a new
    paragraph's first line indented where reading view indents it
    (live/paragraph-indents.js). The blank lines between paragraphs stay — they
    are lines one types on — so the indent is the signal here. */

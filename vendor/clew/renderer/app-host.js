@@ -449,8 +449,9 @@ function livePortsChanged() {
 }
 
 async function openAppSettings() {
-	const { runCommand } = await import('./commands/registry.js');
-	runCommand('app:settings');
+	// The vault's page of Settings, which holds its apps.
+	const { openSettings } = await import('./commands/actions.js');
+	openSettings('vault');
 	for (let i = 0; i < 30; i++) {
 		const apps = document.querySelector('[data-settings-subsection="apps"]');
 		if (apps) { apps.scrollIntoView({ block: 'center' }); return; }

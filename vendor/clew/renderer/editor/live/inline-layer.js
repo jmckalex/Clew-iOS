@@ -376,7 +376,7 @@ function build(view) {
 		for (const [n, stack] of envStacks(frames, (n) => inView(doc.line(n).from, doc.line(n).to))) {
 			out.push(Decoration.line({ attributes: { style: envRuleStyle(stack, n) } }).range(doc.line(n).from));
 		}
-		// Book-style paragraphs (Settings → Appearance → Paragraphs): a new
+		// Book-style paragraphs (Settings → Reading → Paragraphs): a new
 		// paragraph's first line indented where reading view indents it
 		// (paragraph-indents.js). A throw costs the indents, nothing else.
 		if (paragraphStyle() === 'indented') {

@@ -29,8 +29,8 @@ emoji in colour. Your jmarkdown configuration still applies on top — its
 packages and macros — except that the style's fonts win over a font it
 sets; and a note's own header keys (`Lang`, `Class options`, `Geometry`,
 `LaTeX preamble`, …) win over the style — a header saying
-`LaTeX engine: pdflatex` gets no style at all. *Settings → Appearance →
-Style of LaTeX and PDF via LaTeX exports* turns it off ("Your jmarkdown
+`LaTeX engine: pdflatex` gets no style at all. *Settings → Export & PDF
+→ Style of LaTeX and PDF via LaTeX exports* turns it off ("Your jmarkdown
 configuration only").
 
 A note's **title block** — `@title[…]`, `@subtitle[…]`, `@author[…]`,

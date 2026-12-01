@@ -17,6 +17,7 @@ import { jmdFootnotes } from './footnote-parser.js';
 import { jmdMath } from './math-parser.js';
 import { jmdSubSup } from './subsup-parser.js';
 import { jmdFtpLinks } from './ftp-autolink.js';
+import { jmdJoinedQuotes } from './joined-quotes.js';
 import { fenceLanguage } from '../langs/fence-languages.js';
 
 /**
@@ -45,12 +46,15 @@ export function noteMarkdown({ normalSyntax = false, keymap = false } = {}) {
 		// meaning (subsup-parser.js). Order: math, sub/sup, footnotes.
 		// The dialect overlay paints them. jmdFtpLinks adds the one bare
 		// URL scheme the engine links and GFM's Autolink does not.
+		// jmdJoinedQuotes ends a quote at its first line without `>`, as
+		// the engine's `Joined quotes` does (joined-quotes.js).
 		extensions: [
 			{ remove: ['IndentedCode', 'SetextHeading'] },
 			jmdMath,
 			...(normalSyntax ? [] : [jmdSubSup]),
 			jmdFootnotes,
 			jmdFtpLinks,
+			jmdJoinedQuotes,
 		],
 		// ```tikz / ```latex / ```tex / ```metapost bodies are parsed
 		// by their own grammars (langs/); every other fence stays text.

@@ -272,7 +272,8 @@ a snippet wants `\nopagenumbers`:
 
 Figures in one note usually want the same preamble — your own macros, a
 colour, a package. Rather than copy it into every fence, write it once in
-**Settings → TeX fragments**, give it a name, and ask for it by name:
+**Settings → Export & PDF → TeX fragments**, give it a name, and ask for
+it by name:
 
 ```latex clew-fragments='math macros'
 For $X \sim \mathcal{N}(0,1)$: $\E[X] = 0$, and

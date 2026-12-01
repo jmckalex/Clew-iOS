@@ -38,6 +38,9 @@ const DEFAULTS = {
 	// Spell checking in the note editor (renderer/editor/spellcheck.js,
 	// main/spellcheck.js): the platform's checker, kept off what is not prose.
 	spellcheck: true,
+	// Autocorrect by that checker while typing (renderer/editor/
+	// autocorrect.js): a near miss in prose, put in as its own undo step.
+	autocorrect: false,
 	// Windows and Linux only (Hunspell; macOS's checker follows the system's
 	// languages): the dictionaries' language codes, [] for the system's own.
 	spellcheckLanguages: [],

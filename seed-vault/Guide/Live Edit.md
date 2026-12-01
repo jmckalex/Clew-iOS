@@ -134,8 +134,8 @@ dialect's names — *strong* is `*text*` here), block style, lists,
 inserts with small forms for links, tables, callouts, code, maths and
 diagrams, and the mode switch. It never takes the cursor away; *⌥⇧T*
 reaches it from the keyboard. Select some text and a smaller bubble
-offers the text styles. Settings → Editor toolbar decides when it shows
-and which groups it holds.
+offers the text styles. Settings → Editor → Toolbar decides when it
+shows and which groups it holds.
 
 ## The // menu
 

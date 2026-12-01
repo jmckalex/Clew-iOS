@@ -23,6 +23,7 @@ import { parseProperties, applyProperties } from '../../shared/frontmatter.js';
 import { rewriteBlockText } from '../../shared/note-metadata.js';
 import { notice } from '../plugins.js';
 import { fromPreviewOrigin, PREVIEW_ORIGIN } from '../../shared/message-guard.js';
+import { requestSettingsPage } from '../settings-page.js';
 
 export function closeActiveTab() {
 	const tab = workspaceStore.activeTab();
@@ -120,7 +121,10 @@ export function openGraph() {
 	openSingletonTab('graph');
 }
 
-export function openSettings() {
+/** Settings, at `page` when given (a page id of clew-settings-view.js:
+ *  'trusted-vaults', 'vault', …), else where it was left. */
+export function openSettings(page) {
+	if (page) requestSettingsPage(page);
 	openSingletonTab('settings');
 }
 

@@ -8,7 +8,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Live edit's half of the book-style paragraphs (Settings → Appearance →
+// Live edit's half of the book-style paragraphs (Settings → Reading →
 // Paragraphs: indented; the owner's choice 2026-11-28): the lines whose
 // paragraph reading view indents — preview.css's rule, read off the markdown
 // parser's tree instead of the engine's HTML. A paragraph is indented when the
@@ -65,13 +65,18 @@ export function paragraphIndents(state, ranges) {
 				const indent = prev.name === 'Paragraph'
 					? prose(prev) && !CALLOUT_HEAD.test(doc.lineAt(prev.from).text)
 						&& !ENDS_IN_DISPLAY.test(doc.sliceString(prev.from, prev.to))
-					// A quote; a callout only when its last line has no `>` — the
-					// engine (`Joined quotes`, which Clew turns on) ends it before
-					// that line and sets the line as a paragraph going on
-					// (p.jmd-continued), so the block before this one is a
-					// paragraph. lezer reads that line into the quote (CommonMark).
-					: prev.name === 'Blockquote' && (!CALLOUT_HEAD.test(doc.lineAt(prev.from).text)
-						|| !QUOTE_LINE.test(doc.lineAt(prev.to).text));
+					// A quote, unless this paragraph starts on the line after it:
+					// the engine (`Joined quotes`, which Clew turns on) sets that
+					// line as the paragraph going on (p.jmd-continued), never
+					// indented — and so does the parser (jmd/joined-quotes.js). A
+					// callout only when its last line is no quote line of the
+					// engine's: lezer goes on over a `>` four spaces in, which the
+					// engine sets as a paragraph going on, so the block before
+					// this one is a paragraph.
+					: prev.name === 'Blockquote'
+						&& doc.lineAt(node.from).number > doc.lineAt(prev.to).number + 1
+						&& (!CALLOUT_HEAD.test(doc.lineAt(prev.from).text)
+							|| !QUOTE_LINE.test(doc.lineAt(prev.to).text));
 				if (indent) out.add(doc.lineAt(node.from).from);
 				return false;
 			},

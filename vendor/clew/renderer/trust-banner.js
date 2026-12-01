@@ -228,7 +228,7 @@ function showNotice({ restricted = [] } = {}) {
 	open.textContent = 'Trusted vaults…';
 	open.addEventListener('click', () => {
 		note.remove();
-		openSettings();
+		openSettings('trusted-vaults');
 	});
 	const close = document.createElement('button');
 	close.className = 'clew-trust-dismiss';

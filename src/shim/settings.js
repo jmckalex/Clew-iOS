@@ -45,6 +45,11 @@ const DEFAULTS = {
 	// keyboards'), so `spellcheckLanguages` stays [] as on a Mac.
 	spellcheck: true,
 	spellcheckLanguages: [],
+	// Autocorrect (Clew-app ad09075): upstream's default, off. On the iPad it
+	// lets the KEYBOARD correct in a note (autocorrect.js sets
+	// autocorrect="on" on a host with no checker to ask); off, the editor
+	// keeps CodeMirror's autocorrect="off", as it always has here.
+	autocorrect: false,
 	// Link hover previews need a hover. Touch has none, and WebKit's
 	// tap-synthesised mousemove would arm the 500 ms timer with no
 	// mouseleave ever coming — a tap that only reveals would pop a 440 px

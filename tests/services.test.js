@@ -2087,3 +2087,18 @@ test('spell checking on the iPad: upstream\'s new settings and their defaults, a
 	assert.ok(bundle.includes('iPadOS\\u2019s own spell checker, in the languages of your keyboards'), 'the iPad\'s hint');
 	assert.ok(!bundle.includes('System Settings \\u2192 Keyboard \\u2192 Text Input'), 'not the Mac\'s');
 });
+
+test('Settings as pages on the iPad (Clew-app 56b13f5): no Office documents or Shell page, no update check, no LaTeX engine, TikZ or PDF viewer rows; the intros and the autocorrect hint said for the iPad (scripts/build.js)', async () => {
+	const all = await clew.invoke('clew:settings-get');
+	assert.equal(all.autocorrect, false, 'autocorrect off, upstream\'s default: the editor keeps autocorrect="off"');
+	const bundle = fs.readFileSync(path.join(root, 'dist', 'webroot', 'bundle.js'), 'utf8');
+	for (const gone of ['id:"office"', 'id:"shell"', 'Shell panel font', 'Check for updates once a day', 'whether it looks for updates',
+		'and the PDF viewer.', 'TikZ and MetaPost figures in exports', 'undoes a correction']) {
+		assert.ok(!bundle.includes(gone), `not on the iPad: ${gone}`);
+	}
+	assert.ok(bundle.includes('intro:"How Clew looks and opens things."'), 'General\'s intro');
+	assert.ok(bundle.includes('intro:"Exports to HTML, LaTeX and PDF, and the TeX they use."'), 'Export & PDF\'s intro');
+	assert.ok(bundle.includes('Lets the keyboard correct a word as you finish it'), 'the autocorrect hint: the keyboard\'s');
+	assert.ok(bundle.includes('The keyboard may correct inside '), 'and its caveat, in plain words');
+	assert.ok(bundle.includes('id:"trusted-vaults"') && bundle.includes('id:"hotkeys"'), 'the pages the iPad has stay');
+});

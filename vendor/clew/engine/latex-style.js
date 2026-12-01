@@ -177,7 +177,7 @@ export function latexStyleConfig(get, { locale = '', platform = 'darwin', defaul
 }
 
 /** The style's preamble opens with this line and closes with its \makeatother. */
-const STYLE_HEAD = '% Clew\'s export style (Settings → Appearance; `latexExportStyle: none` leaves it out).';
+const STYLE_HEAD = '% Clew\'s export style (Settings → Export & PDF; `latexExportStyle: none` leaves it out).';
 
 /** The style's maths face: Garamond-Math, unicode-math's, where the file is
  *  there. Exported so mathFontOnlyWithMaths takes out exactly what this wrote. */

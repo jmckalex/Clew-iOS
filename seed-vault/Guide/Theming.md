@@ -3,7 +3,7 @@ tags: [guide]
 ---
 # Theming
 
-Settings → Appearance switches **dark/light** (the palette also has
+Settings → General switches **dark/light** (the palette also has
 "Toggle light/dark theme"). Every color in the UI is a CSS custom
 property, so themes switch instantly — previews included.
 
@@ -15,5 +15,5 @@ anything; they load at vault open. For example:
 body[data-theme='dark'] { --clew-accent: #4a9ed8; }
 ```
 
-Editor font size and line width are in Settings → Appearance; see
+Editor font size and line width are in Settings → Editor; see
 [[Settings and Hotkeys]].

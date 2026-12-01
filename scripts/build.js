@@ -398,9 +398,34 @@ const rendererPatches = {
 		builder.onLoad({ filter: /vendor\/clew\/renderer\/components\/views\/clew-settings-view\.js$/ }, (args) => {
 			let src = fs.readFileSync(args.path, 'utf8');
 			src = patched('clew-settings-view.js', src,
-				"\t\t\tthis.#section('PDF viewer', [...this.#cjkFontRow()]),\n", '');
+				"\t\t\tthis.#group('PDF viewer', [...this.#cjkFontRow()]),\n", '');
+			// The Settings pages (Clew-app 56b13f5) the iPad has nothing for: Office
+			// documents (no LibreOffice; Quick Look stands in) and Shell (no PTY,
+			// the panel is stubbed). Their rows are never built. Upstream
+			// candidate (UPSTREAM-6341C9E-PLAN.md): the view asks the host which
+			// it has, and these patches go.
 			src = patched('clew-settings-view.js', src,
-				"\t\t\tthis.#section('Office documents', [...this.#officeEngineRow()]),\n", '');
+				"\t\tconst office = [this.#group(null, [...this.#officeEngineRow()])];\n", '');
+			src = patched('clew-settings-view.js', src,
+				"\t\t\t{ id: 'office', label: 'Office documents', intro: 'Word, Excel and PowerPoint documents, opened and edited in Clew.', sections: office },\n", '');
+			src = patched('clew-settings-view.js', src,
+				"\t\tconst shell = [this.#group(null, [\n"
+				+ "\t\t\tthis.#textRow('Shell panel font', 'shellFont', 'e.g. MesloLGS NF — blank for the default'),\n"
+				+ "\t\t\tthis.#hint('A monospace family for the shell panel — your terminal\\'s, say. Blank uses '\n"
+				+ "\t\t\t\t+ 'Clew\\'s monospace font. Prompt symbols (Powerline and Nerd Font glyphs) come from '\n"
+				+ "\t\t\t\t+ 'the common Nerd Font and Powerline families, tried after the monospace face when '\n"
+				+ "\t\t\t\t+ 'installed; name any other such font here.'),\n"
+				+ "\t\t])];\n", '');
+			src = patched('clew-settings-view.js', src,
+				"\t\t\t{ id: 'shell', label: 'Shell', intro: `The shell panel (${isMac ? '⌃`' : 'Ctrl+`'}).`, sections: shell },\n", '');
+			// Two pages' intros name what the iPad leaves out (the update check,
+			// the PDF viewer's CJK fonts).
+			src = patched('clew-settings-view.js', src,
+				"intro: 'How Clew looks and opens things, and whether it looks for updates.'",
+				"intro: 'How Clew looks and opens things.'");
+			src = patched('clew-settings-view.js', src,
+				"intro: 'Exports to HTML, LaTeX and PDF, the TeX they use, and the PDF viewer.'",
+				"intro: 'Exports to HTML, LaTeX and PDF, and the TeX they use.'");
 			src = patched('clew-settings-view.js', src,
 				"\t\t\t\tthis.#selectRow(LATEX_ENGINE_SETTING.label, 'latexEngine',\n"
 				+ "\t\t\t\t\t[['auto', 'Automatic'], ['pdflatex', 'pdfLaTeX'], ['lualatex', 'LuaLaTeX'], ['xelatex', 'XeLaTeX']]),\n"
@@ -444,7 +469,7 @@ const rendererPatches = {
 			// a newer desktop build; the iPad's updates are the App Store's
 			// (UPDATE_CHECK answers 'off'), so the section goes.
 			src = patched('clew-settings-view.js', src,
-				"\t\t\tthis.#section('Updates', [\n"
+				"\t\t\tthis.#group('Updates', [\n"
 				+ "\t\t\t\tthis.#selectRow('Check for updates once a day', 'updateCheck', [['on', 'On'], ['off', 'Off']]),\n"
 				+ "\t\t\t\tthis.#hint('Clew asks clew-app.com whether a newer version exists and, if so, says so, '\n"
 				+ "\t\t\t\t\t+ 'with a link to download it. Nothing is sent but the request itself, and nothing '\n"
@@ -465,6 +490,26 @@ const rendererPatches = {
 				+ "\t\t\t\t+ 'directives and the front matter are not checked.'\n",
 				"\t\t\t? 'iPadOS’s own spell checker, in the languages of your keyboards. Code, maths, citations, link targets, '\n"
 				+ "\t\t\t\t+ 'directives and the front matter are not checked.'\n");
+			// Autocorrect (Clew-app ad09075, 477a306) on the iPad is the
+			// KEYBOARD's: with no checker to ask (window.clew.spelling is the
+			// Mac's preload), autocorrect.js sets autocorrect="on" on the editor,
+			// where CodeMirror's own is "off" — so the row is a real switch here,
+			// off by default. Its hint says what the keyboard does, not the Mac's
+			// corrector: the keyboard's traits are the whole editor's, so the
+			// per-word ranges that keep the Mac's out of code and maths cannot
+			// reach it (expected; a device's to confirm). Shown or hidden on the
+			// iPad is the owner's question (Q2, UPSTREAM-6341C9E-PLAN.md).
+			src = patched('clew-settings-view.js', src,
+				"\t\tconst autoHint = this.#hint('As a word is finished — by the space or Enter after it, past any punctuation — '\n"
+				+ "\t\t\t+ 'a near miss the spell checker marks (one letter wrong, missing or extra, or two swapped) becomes its '\n"
+				+ "\t\t\t+ 'first suggestion. Never in code, maths, citations, links, file names or paths, nor a capitalised word '\n"
+				+ "\t\t\t+ 'except at a sentence’s start. '\n"
+				+ "\t\t\t+ `${mod ? '⌘' : 'Ctrl+'}Z undoes a correction; Backspace straight after one puts back what you typed, `\n"
+				+ "\t\t\t+ `and that word is left alone for the rest of the session (${mod ? 'Learn Spelling' : 'Add to Dictionary'}, `\n"
+				+ "\t\t\t+ 'on its right-click menu, keeps it for good). Needs Check spelling.');\n",
+				"\t\tconst autoHint = this.#hint('Lets the keyboard correct a word as you finish it, as it does elsewhere on '\n"
+				+ "\t\t\t+ 'the iPad (with Auto-Correction on in Settings → General → Keyboard). The keyboard may correct inside '\n"
+				+ "\t\t\t+ 'code and maths too. Off, what you type in a note stays as typed. Needs Check spelling.');\n");
 			return { contents: src, loader: 'js' };
 		});
 		// An office document's tab: upstream offers the LibreOffice download

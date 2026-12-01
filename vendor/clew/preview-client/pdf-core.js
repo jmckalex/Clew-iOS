@@ -260,8 +260,8 @@ export async function createViewer({ target, src, onStatus = () => {}, readonly 
 	// the buffer): every save names it (main/pdf-guard.js).
 	handle.base = readonly ? null : await versionOf(buffer);
 
-	// CJK fallback fonts, if the user has downloaded them (Settings → PDF
-	// viewer). null — EmbedPDF's "no fallback, and no CDN either" — otherwise.
+	// CJK fallback fonts, if the user has downloaded them (Settings → Export
+	// & PDF → PDF viewer). null — EmbedPDF's "no fallback, and no CDN either" — otherwise.
 	// The endpoint answers null when the setting is off, so the app setting is
 	// the only switch and nothing here needs to know about it.
 	let fontFallback = null;

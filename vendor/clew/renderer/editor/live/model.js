@@ -401,9 +401,10 @@ function build(doc, tree, config) {
 				// The box ends at the callout's last line that carries its `>`s,
 				// as the engine ends it (callouts.js: the first line without `>`
 				// closes the callout — measured, reading view sets that line as
-				// a paragraph after the box). lezer's Blockquote runs on over a
-				// lazy continuation line, CommonMark's rule; until 2026-11-28 the
-				// box did too.
+				// a paragraph after the box). lezer's Blockquote ran on over a
+				// lazy continuation line, CommonMark's rule, until 2026-11-30
+				// (jmd/joined-quotes.js), and the box with it until 2026-11-28;
+				// it still runs on over a line whose `>` is not the engine's.
 				let lastN = first.number;
 				const endN = lineOf(node.to).number;
 				while (lastN < endN && stripQuotes(doc.line(lastN + 1).text, depth) !== null) lastN += 1;

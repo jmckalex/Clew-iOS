@@ -141,7 +141,7 @@ clew-selection-bubble {
 clew-selection-bubble[hidden] { display: none; }
 clew-selection-bubble .toolbar-button { min-width: 26px; height: 26px; }
 
-/* ---- Settings → Editor toolbar → groups ---- */
+/* ---- Settings → Editor → Toolbar → groups ---- */
 .toolbar-group-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
 .toolbar-group-row span { flex: 1; }
 .toolbar-group-row button, .toolbar-groups-reset {

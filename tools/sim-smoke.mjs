@@ -97,11 +97,12 @@ async function launch(smoke, { vault, seconds }) {
 //   - text is typed a character at a time with execCommand('insertText'),
 //     which WebKit sends through beforeinput and input as typing does;
 //   - clicks and moves are pointer and mouse events (pointerType 'mouse', a
-//     trackpad's) at document.elementFromPoint, with modifiers and `hold`.
+//     trackpad's) at document.elementFromPoint, with modifiers and `hold`;
+//     a press not prevented focuses the field it lands on, as a real one does.
 // Not the touch screen, not the on-screen keyboard, not a hardware
 // keyboard: what those do in WebKit's own input pipeline is a device's to
 // show. Unsupported entries (a frame click, a native menu) are logged as
-// `smoke: input …` and skipped. After the queue, 500 ms, as the Mac waits.
+// `smoke-input: skipped …` and passed over, as is a target not found. After the queue, 500 ms, as the Mac waits.
 const INPUT_EMULATION = `
 window.__clewSmokeRunInput = async (queue) => {
 	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -141,22 +142,27 @@ window.__clewSmokeRunInput = async (queue) => {
 			const t0 = Date.now();
 			const ms = ev.until.ms ?? 15000;
 			while (!document.querySelector(ev.until.selector) && Date.now() - t0 < ms) await sleep(50);
-			if (!document.querySelector(ev.until.selector)) console.log('smoke: until found no ' + ev.until.selector + ' in ' + ms + ' ms');
+			if (!document.querySelector(ev.until.selector)) console.log('smoke-input: until found no ' + ev.until.selector + ' in ' + ms + ' ms');
 			continue;
 		}
 		const at0 = ev.click || ev.tripleClick || ev.move;
 		if (at0) {
 			const at = point(at0);
-			if (!at) { console.log('smoke: input found no ' + at0.selector); continue; }
+			if (!at) { console.log('smoke-input: found no ' + at0.selector); continue; }
 			const el = document.elementFromPoint(at.x, at.y);
-			if (!el) { console.log('smoke: input hit nothing at ' + at.x + ',' + at.y); continue; }
+			if (!el) { console.log('smoke-input: hit nothing at ' + at.x + ',' + at.y); continue; }
 			const m = ev.modifiers || 0;
 			mouse(el, 'pointerover', at, m); mouse(el, 'pointermove', at, m); mouse(el, 'mouseover', at, m); mouse(el, 'mousemove', at, m);
 			if (!ev.move) {
 				const button = ev.button === 'right' ? 2 : 0;
 				for (let n = 1; n <= (ev.tripleClick ? 3 : 1); n++) {
 					mouse(el, 'pointerdown', at, m, { button, buttons: 1 << button });
-					mouse(el, 'mousedown', at, m, { button, buttons: 1 << button, detail: n });
+					// A press focuses what it lands on, unless a handler says no —
+					// the browser's default action, which a synthetic press lacks.
+					if (mouse(el, 'mousedown', at, m, { button, buttons: 1 << button, detail: n })) {
+						const f = el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], [tabindex]');
+						if (f && f !== document.activeElement) f.focus();
+					}
 					if (ev.hold) await sleep(ev.hold);
 					mouse(el, 'pointerup', at, m, { button });
 					mouse(el, 'mouseup', at, m, { button, detail: n });
@@ -179,7 +185,7 @@ window.__clewSmokeRunInput = async (queue) => {
 			focused().dispatchEvent(key('keyup', k, code, modifiers));
 			if (k === 'Enter' || k === 'Backspace' || k === 'Delete') await sleep(300);
 		} else {
-			console.log('smoke: input skipped ' + JSON.stringify(ev).slice(0, 80));
+			console.log('smoke-input: skipped ' + JSON.stringify(ev).slice(0, 80));
 			continue;
 		}
 		await sleep(ev.delay ?? 30);

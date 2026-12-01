@@ -19,14 +19,15 @@
 // not prose (spell-ranges.js: code, maths, citations, link targets, …) is
 // marked `spellcheck="false"`, in the drawn part of the note only — the
 // checker sees nothing else. A note over SPELL_MAX_DOC is not checked: the scan the
-// marks need is what live edit gives up at the same size. Autocorrect stays
-// off (CodeMirror's default), so nothing is changed as you type.
+// marks need is what live edit gives up at the same size. Autocorrect is
+// autocorrect.js's, behind its own setting (noteAutocorrect below).
 import { EditorView, ViewPlugin, Decoration } from '@codemirror/view';
 import { StateEffect } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { scanFor } from './jmd/scan-cache.js';
 import { noSpellRanges, NO_SPELL_NODES } from './spell-ranges.js';
 import { settingsStore } from '../state/settings-store.js';
+import { autocorrect } from './autocorrect.js';
 
 /** Live edit's own limit (editor/live/): above it, no checking. */
 export const SPELL_MAX_DOC = 500000;
@@ -90,8 +91,16 @@ export function spellcheck({ enabled, subscribe }) {
 }
 
 /** The note editor's and a live-edit table cell's: the setting `spellcheck`,
- *  on unless it is false (Settings → Appearance → "Check spelling"). */
+ *  on unless it is false (Settings → Editor → "Check spelling"). */
 export const noteSpellcheck = () => spellcheck({
 	enabled: () => settingsStore.get('spellcheck') !== false,
 	subscribe: (fn) => settingsStore.on('settings-changed', fn),
+});
+
+/** The note editor's and a live-edit table cell's autocorrect: the setting
+ *  `autocorrect` (off unless true; Settings → Editor → "Correct spelling
+ *  automatically"), with spell checking on and the note within its limit. */
+export const noteAutocorrect = () => autocorrect({
+	enabled: (state) => settingsStore.get('autocorrect') === true && settingsStore.get('spellcheck') !== false
+		&& state.doc.length <= SPELL_MAX_DOC,
 });

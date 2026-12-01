@@ -427,6 +427,10 @@ clew-search-panel .search-results { flex: 1; }
 }
 
 /* ---- settings view ---- */
+/* A sidebar of pages and the page beside it (clew-settings-view.js; the
+   owner's ask 2026-11-29, after mock-ups): the page scrolls in .settings-main,
+   so its scroll bar is at the pane's edge, and reads at the old column width
+   beside the sidebar. */
 .settings-view {
 	display: flex;
 	min-width: 0;
@@ -434,13 +438,115 @@ clew-search-panel .search-results { flex: 1; }
 	overflow: hidden;
 	background: var(--clew-bg-primary);
 }
-.settings-scroll {
-	flex: 1;
+.settings-nav {
+	flex: none;
+	width: clamp(150px, 24%, 216px);
+	box-sizing: border-box;
 	overflow-y: auto;
-	padding: 28px 40px 60px;
-	max-width: 46em;
-	margin: 0 auto;
+	padding: 18px 10px 24px;
+	border-right: 1px solid var(--clew-border);
+	background: var(--clew-bg-secondary);
+	font-family: var(--clew-ui-font);
 }
+.settings-search { position: relative; margin: 0 2px 14px; }
+.settings-search input {
+	width: 100%;
+	box-sizing: border-box;
+	font: inherit;
+	font-size: 13px;
+	padding: 6px 10px 6px 28px;
+	border-radius: 6px;
+	border: 1px solid var(--clew-border);
+	background: var(--clew-bg-primary);
+	color: var(--clew-text-normal);
+	outline: none;
+}
+.settings-search input:focus { border-color: var(--clew-accent); }
+.settings-search svg {
+	position: absolute;
+	left: 9px;
+	top: 50%;
+	transform: translateY(-50%);
+	width: 13px;
+	height: 13px;
+	color: var(--clew-text-faint);
+	pointer-events: none;
+}
+.settings-nav-group {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--clew-text-faint);
+	margin: 16px 10px 6px;
+}
+.settings-search + .settings-nav-group { margin-top: 4px; }
+.settings-nav-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	box-sizing: border-box;
+	font: inherit;
+	font-size: 13.5px;
+	text-align: left;
+	padding: 5px 10px;
+	margin: 1px 0;
+	border: none;
+	border-radius: 6px;
+	background: none;
+	color: var(--clew-text-muted);
+	cursor: pointer;
+}
+.settings-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-nav-item:hover { background: var(--clew-hover); }
+.settings-nav-item:focus-visible { outline: 2px solid var(--clew-accent); outline-offset: -2px; }
+.settings-nav-item.is-active { background: var(--clew-active-item); color: var(--clew-text-normal); font-weight: 500; }
+.settings-nav-item.is-dim { opacity: 0.4; }
+/* No page is "the" page while a search shows them all. */
+.settings-view.is-searching .settings-nav-item.is-active { background: none; color: var(--clew-text-muted); font-weight: inherit; }
+.settings-nav-count:empty { display: none; }
+.settings-nav-count {
+	flex: none;
+	font-size: 11px;
+	min-width: 18px;
+	text-align: center;
+	padding: 0 5px;
+	border-radius: 9px;
+	background: var(--clew-accent);
+	color: var(--clew-text-on-accent);
+}
+.settings-main { flex: 1; min-width: 0; overflow-y: auto; }
+.settings-scroll {
+	padding: 28px 48px 60px;
+	max-width: 46em;
+}
+.settings-page:not(.is-active) { display: none; }
+.settings-page-title, .settings-results-title {
+	font-size: 20px;
+	font-weight: 600;
+	margin: 0 0 4px;
+	color: var(--clew-heading);
+}
+.settings-page-intro { font-size: 13px; color: var(--clew-text-faint); margin: 0 0 22px; }
+/* A section whose heading is the page's own (Callouts, Hotkeys, …). */
+.settings-heading-page { display: none; }
+.settings-crumb { display: none; font-size: 11.5px; color: var(--clew-text-faint); margin: 18px 0 2px; }
+.settings-crumb b { color: var(--clew-text-muted); font-weight: 500; }
+.settings-results-title, .settings-no-results { display: none; }
+.settings-no-results { font-size: 13px; color: var(--clew-text-faint); }
+/* Searching: every page's matching settings, each group under its crumb. */
+.settings-view.is-searching .settings-page { display: block; }
+.settings-view.is-searching .settings-page-title,
+.settings-view.is-searching .settings-page-intro,
+.settings-view.is-searching .settings-section > h2,
+.settings-view.is-searching .search-miss { display: none; }
+.settings-view.is-searching .settings-crumb { display: block; }
+.settings-view.is-searching .settings-results-title { display: block; margin-bottom: 4px; }
+.settings-view.is-searching .settings-no-results:not([hidden]) { display: block; }
+.settings-view.is-searching .settings-section { margin-bottom: 8px; }
+::highlight(clew-settings-match) { background-color: var(--clew-search-match); color: inherit; }
 .settings-section { margin-bottom: 28px; }
 .settings-section h2 {
 	font-size: 15px;
@@ -655,7 +761,8 @@ clew-search-panel .search-results { flex: 1; }
 .settings-hint {
 	font-size: 12px;
 	color: var(--clew-text-faint);
-	margin: 2px 0 0;
+	/* Room below, so a hint never runs into the setting after it. */
+	margin: 2px 0 10px;
 	max-width: 560px;
 	line-height: 1.5;
 }
@@ -679,7 +786,7 @@ clew-search-panel .search-results { flex: 1; }
 }
 .settings-list-input:focus { border-color: var(--clew-accent); }
 
-/* ---- TeX fragments (Settings → TeX fragments) ----
+/* ---- TeX fragments (Settings → Export & PDF → TeX fragments) ----
    One row per fragment: a narrow column for the name a figure asks for with
    `clew-fragments=`, and the fragment itself in a CodeMirror that grows with
    its content (mini-editor.js sets no height). At a narrow window the two

@@ -12,7 +12,7 @@ layout, caches, bookmarks) in a `.clew/` folder.
 
 - Click a note to open it — **in a new tab** by default (a file already
   open just gets focused, so tabs don't multiply); ⌘-click opens in the
-  current tab instead. Settings → Appearance flips the default if you
+  current tab instead. Settings → General flips the default if you
   prefer Obsidian's replace-in-place.
 - Click an image, PDF, audio, or video file to open a viewer tab.
 - Right-click a file for **open in new tab / current tab / to the right

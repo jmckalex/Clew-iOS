@@ -8,9 +8,13 @@
 //   DIFF       the README records other values under the same head (the
 //              row also quotes values from before a fix, which the iPad
 //              must not match; one exact match is enough)
+//   MATCH~     a recorded value that elides with `…` shows every part of
+//              this line, in order, or this line begins with a recorded value
+//              (the README quoting a line's head): read it to confirm it is the
+//              current one
 //   NO-RECORD  the README quotes nothing under this head: read it yourself
 // A no-break space reads as a space (the README writes a chip's &#160; as
-// one). A scenario passes when it finished and no line is a DIFF.
+// one), and `\|` as `|`. A scenario passes when it finished and no line is a DIFF.
 //
 //   node tools/sim-upstream-scenarios.mjs <Clew.app> <Clew-app dir> <scenario>[=<fixture dir>]… [--out <dir>] [--seconds <n>] [-- <sim-smoke options>]
 // <scenario> is the name before -scenario.js (live-env-nesting); a fixture
@@ -42,12 +46,18 @@ const norm = (s) => s.replace(/\u00a0/g, ' ');
 /** Each logged line against the README's row for `name`. */
 function judge(name, lines) {
 	const row = readme.find((l) => l.includes('`' + name + '-scenario.js`')) ?? '';
-	const recorded = [...row.matchAll(/`([^`]+)`/g)].map((m) => norm(m[1]));
+	// The row is a markdown table's: a `|` inside a quoted line is written `\|`.
+	const recorded = [...row.matchAll(/`([^`]+)`/g)].map((m) => norm(m[1].replace(/\\\|/g, '|')));
 	return lines.map((raw) => {
 		const line = norm(raw.replace(/^smoke-[a-z0-9-]+: /, ''));
 		const head = line.split(' ')[0];
 		const candidates = recorded.filter((e) => e.split(' ')[0] === head && e.includes(' '));
-		const status = !candidates.length ? 'NO-RECORD' : candidates.includes(line) ? 'MATCH' : 'DIFF';
+		// A recorded value may elide with `…`: then every part it shows must
+		// be there, in order, the line free to go on after it (MATCH~, for a
+		// reader to confirm it is the Mac's current value, not one from before
+		// a fix).
+		const elided = (c) => c.includes('…') && new RegExp(`^${c.split('…').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}`, 's').test(line);
+		const status = !candidates.length ? 'NO-RECORD' : candidates.includes(line) ? 'MATCH' : candidates.some((c) => elided(c) || line.startsWith(`${c} `)) ? 'MATCH~' : 'DIFF';
 		return { head, status, line, candidates };
 	});
 }
@@ -61,7 +71,7 @@ for (const spec of names) {
 		...(fixture ? ['--fixture', fixture] : []), ...passThrough], { encoding: 'utf8' });
 	const result = fs.existsSync(path.join(out, 'lines.json')) ? JSON.parse(fs.readFileSync(path.join(out, 'lines.json'), 'utf8')) : {};
 	const lines = result.lines ?? [];
-	const judged = judge(name, lines);
+	const judged = judge(name, lines.filter((l) => !l.startsWith('smoke-input: ')));
 	const finished = run.status === 0;
 	const ok = finished && lines.length > 0 && !judged.some((j) => j.status === 'DIFF');
 	if (!ok) failed++;
@@ -70,7 +80,7 @@ for (const spec of names) {
 		console.log(`      ${j.status.padEnd(9)} ${j.status === 'MATCH' ? j.head : j.line}`);
 		if (j.status === 'DIFF') for (const c of j.candidates) console.log(`                mac: ${c}`);
 	}
-	for (const l of run.stdout.split('\n').filter((x) => x.startsWith('smoke: '))) console.log(`      ${l}`);
+	for (const l of lines.filter((x) => x.startsWith('smoke-input: '))) console.log(`      ${l}`);
 }
 console.log(`${names.length - failed}/${names.length} passed; results in ${OUT}`);
 process.exitCode = failed ? 1 : 0;

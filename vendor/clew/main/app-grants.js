@@ -94,7 +94,7 @@ export function createGrantStore({ file, persist = true, now = () => new Date().
 			return structuredClone(e);
 		},
 
-		/** Forget everything about an app here (Settings → Apps → Revoke). */
+		/** Forget everything about an app here (Settings → This vault → Apps → Revoke). */
 		revoke(vault, id) {
 			load();
 			if (!data.apps[vault]?.[id]) return false;

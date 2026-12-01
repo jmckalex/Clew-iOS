@@ -8,7 +8,7 @@ tags: [guide]
 Clew's diary lives in the **Diary** tab of the left sidebar: a month
 calendar with a dot on every day that has an entry. Click any day to
 open it — or create it — and **⌘⇧D** always opens today. Two storage
-modes (Settings → Diary):
+modes (Settings → Files & Diary):
 
 - **One note per day** — each day is its own note in the diary folder
   (`Daily/2026-08-22.md` by default). The classic daily-notes shape.
