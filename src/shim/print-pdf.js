@@ -40,7 +40,13 @@ export const READY_PROBE = `(() => {
 // CSS is written for a light page and the dark palette is an override on
 // top of it, so light is the faithful rendering — and a PDF is a paper
 // artifact. Through the client's own theme handler, so mermaid re-themes.
-export const LIGHT_THEME_SCRIPT = `window.postMessage({ source: 'clew-preview-host', type: 'theme', theme: 'light' }, '*'); true;`;
+// With it, how paragraphs are set apart, as reading view sets them (the
+// setting `readingParagraphs`; main/print-pdf.js, Clew-app f474784):
+// anything but 'indented' is 'spaced'.
+export function lightThemeScript(paragraphs) {
+	const look = paragraphs === 'indented' ? 'indented' : 'spaced';
+	return `window.postMessage({ source: 'clew-preview-host', type: 'theme', theme: 'light', paragraphs: '${look}' }, '*'); true;`;
+}
 
 export const PAPER_SIZES = ['a4', 'letter', 'legal', 'tabloid'];
 

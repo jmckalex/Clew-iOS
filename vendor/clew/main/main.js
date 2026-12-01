@@ -23,6 +23,7 @@ import { settings } from './settings.js';
 import { trust, setTrustNotice } from './trust.js';
 import { readVaultRequests } from './vault-requests.js';
 import { startUpdateChecks } from './updater.js';
+import { applySpellSettings, attachEditMenu } from './spellcheck.js';
 import { CH } from '../shared/channels.js';
 import { registerPreviewScheme, installPreviewProtocol, installAppProtocol, installFrameProtocol } from './protocol.js';
 import { VaultSession, focusedSession, sessionForVault, sessionForWindow } from './session.js';
@@ -146,6 +147,10 @@ export function createWindow(vaultPath = null) {
 	// Defense in depth for the unsandboxed preview frames: nothing may
 	// navigate the app's main frame away from the bundled index.html.
 	win.webContents.on('will-navigate', (event) => event.preventDefault());
+
+	// The right-click menu of an editable place: spelling suggestions, Learn
+	// Spelling, Cut/Copy/Paste (main/spellcheck.js).
+	attachEditMenu(win);
 
 	// A dirty office tab (LibreOffice edits are NOT auto-saved) must get its
 	// Save / Discard / Cancel moment before the window goes. The renderer is
@@ -382,6 +387,12 @@ function watchRendererDist() {
 app.whenReady().then(async () => {
 	settings.load();
 	registerIpc();
+	// Spell checking on or off, and its dictionaries, before any window.
+	try {
+		applySpellSettings();
+	} catch (err) {
+		console.error('spellcheck:', err);
+	}
 	// About Clew: where the figure engines' source is offered (GPL; Ghostscript
 	// AGPL) — THIRD-PARTY-NOTICES.md, "The figure engines".
 	app.setAboutPanelOptions({
@@ -638,7 +649,9 @@ if (process.env.CLEW_SMOKE) {
 				// {move:{x,y}} | {move:{selector}} | {text:'abc'} |
 				// {combo:{key:'s',modifiers:2}} | {wait:ms} | {until:{selector,ms?}}]
 				// — a click may carry `modifiers` too, e.g. {click:{x,y},modifiers:4},
-				// and `button: 'right'`; and
+				// `button: 'right'`, and `hold` (ms between press and release, as a
+				// hand holds a button: back to back, a click can finish before
+				// what the press set off — a focus change — lands); and
 				// {wheel:{x,y,deltaY}} scrolls (modifiers CDP
 				// bitmask: Alt 1, Ctrl 2, Meta 4, Shift 8).
 				// window.__clewSmokeClipboard (string) preloads the clipboard;
@@ -829,6 +842,7 @@ if (process.env.CLEW_SMOKE) {
 							await dbg.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'none', ...base });
 							for (let count = 1; count <= clicks; count++) {
 								await dbg.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', button, clickCount: count, ...base });
+								if (ev.hold) await sleep(ev.hold);
 								await dbg.sendCommand('Input.dispatchMouseEvent', { type: 'mouseReleased', button, clickCount: count, ...base });
 							}
 						} else if (typeof ev.text === 'string') {

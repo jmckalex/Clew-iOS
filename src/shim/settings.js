@@ -37,15 +37,28 @@ const DEFAULTS = {
 	// and every command on it is on the toolbar (§2.6). Reversible.
 	selectionBubble: false,
 	slashCommands: true,
+	// Spell checking in the note editor (Clew-app 9bcd744): upstream's
+	// default. The checker is WKWebView's own, the system's — the same
+	// `spellcheck` attribute the editor sets, with what is not prose kept
+	// out (renderer/editor/spellcheck.js). No languages to choose here
+	// (SPELL_INFO answers `chooseLanguages: false`; the list is the
+	// keyboards'), so `spellcheckLanguages` stays [] as on a Mac.
+	spellcheck: true,
+	spellcheckLanguages: [],
 	// Link hover previews need a hover. Touch has none, and WebKit's
 	// tap-synthesised mousemove would arm the 500 ms timer with no
 	// mouseleave ever coming — a tap that only reveals would pop a 440 px
 	// preview half a second later (§2.5). An iPad with a trackpad delivers
 	// real hover, and the setting stays in Settings for that reader.
 	linkPreview: 'off', // 'hover' | 'mod' | 'off'
+	// Where a link followed from a preview opens (Clew-app 23eb983): upstream's.
+	linkPreviewOpens: 'new-tab', // 'new-tab' | 'this-tab'
 	previewPane: 'on', // 'on' | 'off'
 	graphReferences: false,
 	sidenotes: 'auto', // 'auto' | 'on' | 'off'
+	// Paragraphs in reading view, its PDF and live edit (Clew-app f474784):
+	// upstream's. The iPad's printers carry it too (print-pdf.js).
+	readingParagraphs: 'spaced', // 'spaced' | 'indented'
 	explorerOpenMode: 'new-tab',
 	diaryMode: 'files',
 	diaryLogFile: 'Diary.md',

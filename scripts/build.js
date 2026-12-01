@@ -451,6 +451,20 @@ const rendererPatches = {
 				+ "\t\t\t\t\t+ 'is installed for you. Help → Check for Updates… asks at any time.'),\n"
 				+ "\t\t\t]),\n",
 				'');
+			// Spell checking (Clew-app 9bcd744): the checker is the system's, as
+			// WKWebView draws it, but an iPad's web view says its platform is
+			// "MacIntel", so the hint would name macOS's System Settings and
+			// its right-click menu. Said for the iPad instead — only what the
+			// simulator shows (the editor's non-prose spans); how a marked
+			// word's suggestions are reached is a device's to show first.
+			// Upstream candidate (UPSTREAM-6341C9E-PLAN.md): the hint reads
+			// renderer/lib/host.js#touchFirst, and this patch goes.
+			src = patched('clew-settings-view.js', src,
+				"\t\t\t? 'macOS’s own spell checker, in the languages chosen in System Settings → Keyboard → Text Input. '\n"
+				+ "\t\t\t\t+ 'Right-click a marked word for suggestions or Learn Spelling. Code, maths, citations, link targets, '\n"
+				+ "\t\t\t\t+ 'directives and the front matter are not checked.'\n",
+				"\t\t\t? 'iPadOS’s own spell checker, in the languages of your keyboards. Code, maths, citations, link targets, '\n"
+				+ "\t\t\t\t+ 'directives and the front matter are not checked.'\n");
 			return { contents: src, loader: 'js' };
 		});
 		// An office document's tab: upstream offers the LibreOffice download

@@ -1028,6 +1028,11 @@ test('export as PDF (reading view): the bridge prints this session\'s own previe
 	assert.match(params.arm, /__clewPrintReady = true/, 'upstream\'s arm script');
 	assert.match(params.probe, /__clewFiguresPending/, 'upstream\'s probe waits for figures too');
 	assert.match(params.lightTheme, /theme: 'light'/, 'prints light whatever the app wears');
+	assert.match(params.lightTheme, /paragraphs: 'spaced'/, 'paragraphs as reading view sets them: spaced by default');
+	await clew.invoke('clew:settings-set', { key: 'readingParagraphs', value: 'indented' });
+	await clew.invoke('clew:export-note', { path: 'Guide/Links and Embeds.md', format: 'print-pdf' });
+	assert.match(fakeBridge.calls.at(-1)[1].lightTheme, /paragraphs: 'indented'/, 'book style when the setting says so (main/print-pdf.js)');
+	await clew.invoke('clew:settings-set', { key: 'readingParagraphs', value: 'spaced' });
 	await clew.invoke('clew:settings-set', { key: 'printPaperSize', value: 'nonsense' });
 	await clew.invoke('clew:export-note', { path: 'Guide/Links and Embeds.md', format: 'print-pdf' });
 	assert.equal(fakeBridge.calls.at(-1)[1].paperSize, 'a4', 'an unknown paper size falls back to A4');
@@ -1045,7 +1050,7 @@ test('export as HTML: the drawn page, snapshotted from this session\'s own previ
 	assert.ok(snap, 'the bridge was asked for a snapshot');
 	assert.equal(snap.url, `clew-preview://vault/${fakeSession.sessionId}/Guide/Links%20and%20Embeds.md.html`, 'the document reading view shows');
 	assert.match(snap.probe, /__clewFiguresPending/, 'settled as the PDF is: figures typeset first');
-	assert.match(snap.lightTheme, /theme: 'light'/);
+	assert.match(snap.lightTheme, /theme: 'light', paragraphs: 'spaced'/, 'its paragraphs as reading view sets them');
 	assert.match(snap.script, /script-src 'none'/, 'html-share.js\'s script');
 	assert.equal(snap.maxImage, 2 * 1024 * 1024);
 	assert.equal(snap.maxTotal, 10 * 1024 * 1024);
@@ -2066,4 +2071,19 @@ test('PDF save safety: a save over a version the viewer did not load is refused,
 	assert.equal((await clew.invoke(CH.PDF_WRITE, { path: rel, bytes: new Uint8Array(mine), base, force: true })).ok, true);
 	assert.ok(fs.readFileSync(abs).equals(mine));
 	fs.rmSync(path.join(vaultDir, copy));
+});
+
+test('spell checking on the iPad: upstream\'s new settings and their defaults, and SPELL_INFO with no languages to choose (Clew-app 9bcd744, 23eb983, f474784)', async () => {
+	const all = await clew.invoke('clew:settings-get');
+	assert.equal(all.spellcheck, true, 'checking on, as on the Mac');
+	assert.deepEqual(all.spellcheckLanguages, []);
+	assert.equal(all.linkPreviewOpens, 'new-tab');
+	assert.equal(all.readingParagraphs, 'spaced');
+	assert.equal(all.linkPreview, 'off', 'previews still off on a touch screen');
+	assert.deepEqual(await clew.invoke('clew:spell-info'), { chooseLanguages: false, platform: 'ios', available: [], languages: [], unknown: [], fromSystem: true });
+	// Settings → Spelling says it in iPad words: an iPad's web view gives its
+	// platform as "MacIntel", so upstream's hint would name macOS (scripts/build.js).
+	const bundle = fs.readFileSync(path.join(root, 'dist', 'webroot', 'bundle.js'), 'utf8');
+	assert.ok(bundle.includes('iPadOS\\u2019s own spell checker, in the languages of your keyboards'), 'the iPad\'s hint');
+	assert.ok(!bundle.includes('System Settings \\u2192 Keyboard \\u2192 Text Input'), 'not the Mac\'s');
 });

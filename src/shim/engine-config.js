@@ -76,6 +76,13 @@ export function engineConfig({ vaultRoot = '/vault', vaultOptions = {}, engineEx
 		// not a registered directive becomes a citation key.
 		'Pandoc citations': vaultOptions.pandocCitations === true,
 		'Header style': 'fenced',
+		// A quote ends at its first line without `>`, and one with no blank
+		// line between it and a paragraph belongs to that paragraph — the
+		// text after it marked a continuation (jmarkdown 8ce758d; the owner's
+		// choice 2026-11-28; render-service.js's line, Clew-app a2a0e7b). The
+		// iPad's exports get it from export-config.js. Set here, before the
+		// note's header: a note's own `Joined quotes: false` still wins.
+		'Joined quotes': true,
 		// Whether a note may make the engine run code: script blocks,
 		// Math.…(…) and calc(…) in prose, math.…(, Mathematica, and the
 		// Load …/Extension … header keys. Off, each is refused by name in

@@ -61,6 +61,20 @@
 .le-fullcite { text-decoration: underline dotted var(--clew-text-faint); text-underline-offset: 3px; }
 .le-fullcite.le-cite-missing { color: var(--clew-danger); text-decoration-color: var(--clew-danger); }
 .le-var { font-family: var(--clew-mono-font); }
+/* {{name}} with a header value: the value as reading view prints it, in the
+   note's own face and colour; the chip says it is substituted. A long value
+   wraps, its background on every line. */
+.le-var-set.le-chip {
+	font-family: inherit;
+	font-size: 0.92em;
+	color: var(--clew-text-normal);
+	white-space: normal;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+}
+.le-var-empty.le-chip { color: var(--clew-text-faint); font-style: italic; }
+/* A name the header does not set: printed as written in reading view. */
+.le-var-unset.le-chip { color: var(--clew-danger); text-decoration: underline dotted; }
 .le-label, .le-today, .le-directive-chip, .le-embed-chip { color: var(--clew-text-muted); background: var(--clew-bg-tertiary); }
 .le-block-id { background: none; color: var(--clew-text-faint); margin-left: 0.3em; }
 .le-block-id:hover { color: var(--clew-accent); }
@@ -501,3 +515,9 @@ body[data-theme='light'] .le-frame { color-scheme: light; }
 	color: var(--clew-text-muted); border-left: 2px solid var(--clew-accent); padding-left: 8px; pointer-events: auto;
 }
 .le-sidenote-number { font-weight: 600; color: var(--clew-accent); }
+
+/* Book-style paragraphs (Settings → Appearance → Paragraphs: indented): a new
+   paragraph's first line indented where reading view indents it
+   (live/paragraph-indents.js). The blank lines between paragraphs stay — they
+   are lines one types on — so the indent is the signal here. */
+.cm-line.le-para-indent { text-indent: 1.5em; }

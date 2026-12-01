@@ -1,7 +1,7 @@
 // Link hover previews' pure half (src/renderer/editor/link-at.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { linkAt, parseTarget, previewSpec } from '../vendor/clew/renderer/editor/link-at.js';
+import { linkAt, parseTarget, previewSpec, openInNewTab } from '../vendor/clew/renderer/editor/link-at.js';
 
 const at = (line, needle) => linkAt(line, line.indexOf(needle));
 
@@ -102,4 +102,31 @@ test('a PDF page anchor parses as the heading part', () => {
 	assert.deepEqual([t.target, t.heading], ['paper.pdf', 'page=12']);
 	const l = at('See [[paper.pdf#page=12]] there', 'paper');
 	assert.deepEqual([l.target, l.heading], ['paper.pdf', 'page=12']);
+});
+
+test('followed from a preview: a new tab by default, ⌘ this one; the setting turns it round; a PDF by a PDF link\'s rule', () => {
+	// The owner, 2026-11-28: Open replaced the tab being read; Open, the
+	// "No note called …" card and a link clicked inside the preview follow
+	// `linkPreviewOpens`.
+	const paths = [spec('[[Note]]', 'Note').path, spec('![[pic.png]]', 'pic').path, 'Gap one', 'Note#Part two', 'Folder/Note.md'];
+	for (const target of paths) {
+		assert.equal(openInNewTab(target, false), true, `${target}: a tab of its own by default`);
+		assert.equal(openInNewTab(target, true), false, `${target}: ⌘ in this tab`);
+		assert.equal(openInNewTab(target, false, 'new-tab'), true, `${target}: 'new-tab'`);
+		assert.equal(openInNewTab(target, false, 'this-tab'), false, `${target}: 'this-tab' in this tab`);
+		assert.equal(openInNewTab(target, true, 'this-tab'), true, `${target}: 'this-tab', ⌘ a tab of its own`);
+	}
+	// A PDF never replaces the note either way; ⌘ is "this pane" there,
+	// whatever the setting — a path, or a link's target with its page.
+	for (const target of [spec('[[doc.pdf]]', 'doc').path, 'Docs/Paper.PDF', 'paper.pdf#page=3']) {
+		for (const opens of ['new-tab', 'this-tab']) {
+			assert.equal(openInNewTab(target, false, opens), false, `${target} ${opens}`);
+			assert.equal(openInNewTab(target, true, opens), true, `${target} ${opens}, ⌘`);
+		}
+	}
+	assert.equal(openInNewTab('Docs/old.pdf.md', false), true, 'a note whose name holds .pdf is a note');
+	assert.equal(openInNewTab('Note#About x.pdf', false), true, 'a heading naming a PDF is still the note');
+	assert.equal(openInNewTab(undefined, false), true, 'no target: the setting');
+	assert.equal(openInNewTab('Note', false, null), true, 'a value that is neither choice (a hand-edited settings file) is the default');
+	assert.equal(openInNewTab('Note', false, 'bogus'), true);
 });

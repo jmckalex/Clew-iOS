@@ -21,7 +21,7 @@
 // Cancel, and `replaced` is always 0.
 import { isPrintableNote, commonFolder, batchPdfNames, runPrintBatch } from '../../vendor/clew/main/print-batch.js';
 import { CH } from '../../vendor/clew/shared/channels.js';
-import { ARM_SCRIPT, READY_PROBE, LIGHT_THEME_SCRIPT, PAPER_SIZES } from './print-pdf.js';
+import { ARM_SCRIPT, READY_PROBE, lightThemeScript, PAPER_SIZES } from './print-pdf.js';
 
 /**
  * The one question about PDFs already in the folder — export.js#askExisting's
@@ -48,12 +48,15 @@ const dirOf = (name) => (name.includes('/') ? name.slice(0, name.lastIndexOf('/'
  *   bridgeCall: (method: string, params?: object) => Promise<any>,
  *   send: (channel: string, payload: object) => void,
  *   paperSize: () => string,
+ *   paragraphs?: () => string,
  *   intoVault?: (rels: string[]) => Promise<void> }} deps
+ *   `paragraphs` is the setting `readingParagraphs`: each PDF's paragraphs
+ *   as reading view sets them (main/print-pdf.js, Clew-app f474784).
  *   `intoVault` hears the vault paths of the PDFs a batch wrote into the
  *   open vault, so the explorer shows them now (the Mac's refreshIfInside;
  *   the iPad's rescan diffs text files only).
  */
-export function createNotesExport({ vaults, bridgeCall, send, paperSize, intoVault = async () => {} }) {
+export function createNotesExport({ vaults, bridgeCall, send, paperSize, paragraphs = () => 'spaced', intoVault = async () => {} }) {
 	let batch = null;
 
 	/** EXPORT_NOTES_PRINT: export.js#exportNotesPrint's contract and answers. */
@@ -84,6 +87,7 @@ export function createNotesExport({ vaults, bridgeCall, send, paperSize, intoVau
 			}
 
 			const paper = String(paperSize() ?? 'a4').toLowerCase();
+			const lightTheme = lightThemeScript(paragraphs());
 			const result = await runPrintBatch({
 				plan,
 				stopped: () => job.stop,
@@ -97,7 +101,7 @@ export function createNotesExport({ vaults, bridgeCall, send, paperSize, intoVau
 						paperSize: PAPER_SIZES.includes(paper) ? paper : 'a4',
 						arm: ARM_SCRIPT,
 						probe: READY_PROBE,
-						lightTheme: LIGHT_THEME_SCRIPT,
+						lightTheme,
 					});
 				},
 			});

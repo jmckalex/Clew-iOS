@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createNotesExport, existingQuestion } from '../src/shim/export-notes.js';
-import { ARM_SCRIPT, READY_PROBE, LIGHT_THEME_SCRIPT } from '../src/shim/print-pdf.js';
+import { ARM_SCRIPT, READY_PROBE, lightThemeScript } from '../src/shim/print-pdf.js';
 
 const deferred = () => {
 	let resolve;
@@ -16,7 +16,7 @@ const deferred = () => {
 };
 
 /** A fake bridge: a folder with `files` in it, answers by method. */
-function harness({ folder = { id: 'f1', name: 'Marked', inVault: null }, files = [], answer = 'keep', fail = [], onPrint = null } = {}) {
+function harness({ folder = { id: 'f1', name: 'Marked', inVault: null }, files = [], answer = 'keep', fail = [], onPrint = null, paragraphs } = {}) {
 	const calls = [];
 	const events = [];
 	const resolved = [];
@@ -41,6 +41,7 @@ function harness({ folder = { id: 'f1', name: 'Marked', inVault: null }, files =
 		vaults, bridgeCall,
 		send: (channel, payload) => events.push([channel, payload]),
 		paperSize: () => 'Letter',
+		...(paragraphs ? { paragraphs: () => paragraphs } : {}),
 		intoVault: async (rels) => { into.push(rels); },
 	});
 	const printed = () => calls.filter(([m]) => m === 'exportPrintToFolder').map(([, p]) => p.name);
@@ -67,7 +68,7 @@ test('a batch: the notes only (no drawing, no other file, no repeat), each the v
 	const first = h.calls.find(([m]) => m === 'exportPrintToFolder')[1];
 	assert.deepEqual(first, {
 		id: 'f1', name: 'Ann.pdf', url: 'clew-preview://vault/sABC/Essays/Ann.md.html', paperSize: 'letter',
-		arm: ARM_SCRIPT, probe: READY_PROBE, lightTheme: LIGHT_THEME_SCRIPT,
+		arm: ARM_SCRIPT, probe: READY_PROBE, lightTheme: lightThemeScript('spaced'),
 	}, 'the single note\'s printer and its scripts, the paper size the setting\'s');
 	assert.equal(h.calls.find(([, p]) => p.name === 'Week 2/Cy.pdf')[1].url, 'clew-preview://vault/sABC/Essays/Week%202/Cy.md.html');
 	assert.deepEqual(h.events, [
@@ -148,4 +149,16 @@ test('a folder inside the vault: the explorer is told of each PDF written, by it
 	assert.deepEqual(h.into(), [], 'nothing written: nothing to show');
 	assert.equal(await h.exporter.reveal(), true);
 	assert.deepEqual(h.calls.at(-1), ['exportFolderReveal', {}]);
+});
+
+test('each PDF\'s paragraphs as reading view sets them (the setting readingParagraphs; main/print-pdf.js, Clew-app f474784)', async () => {
+	let h = harness({ paragraphs: 'indented' });
+	await h.exporter.print({ paths: ['Ann.md', 'Bob.md'] });
+	const themes = h.calls.filter(([m]) => m === 'exportPrintToFolder').map(([, p]) => p.lightTheme);
+	assert.deepEqual(themes, [lightThemeScript('indented'), lightThemeScript('indented')]);
+	assert.match(themes[0], /type: 'theme', theme: 'light', paragraphs: 'indented'/);
+	h = harness();
+	await h.exporter.print({ paths: ['Ann.md'] });
+	assert.match(h.calls.find(([m]) => m === 'exportPrintToFolder')[1].lightTheme, /paragraphs: 'spaced'/, 'spaced unless told');
+	assert.equal(lightThemeScript('nonsense'), lightThemeScript('spaced'), 'anything but indented is spaced, as main/print-pdf.js reads it');
 });

@@ -33,6 +33,8 @@ import { FloatingPane } from '../components/chrome/floating-pane.js';
 import { showCitation } from './live/events.js';
 import { allBibEntries } from './complete/citations.js';
 import { openEntryPdf } from '../bib-pdf.js';
+import { openInNewTab } from './link-at.js';
+import { settingsStore } from '../state/settings-store.js';
 
 const DELAY_MS = 500;
 const GRACE_MS = 300;
@@ -41,6 +43,9 @@ const MIN_H = 80;
 const MAX_H = 360;
 /** Messages a preview may send that the host acts on. */
 const FOLLOWED = new Set(['link-click', 'external-link', 'open-external-file']);
+
+/** Where a link followed from the popover opens: Settings → Appearance. */
+const opens = () => (settingsStore.get('linkPreviewOpens') === 'this-tab' ? 'this-tab' : 'new-tab');
 
 /** A spec's identity: the same key re-shows without a reload. */
 const keyOf = (spec) => `${spec.kind}:${spec.text ?? spec.path ?? spec.name}`;
@@ -53,6 +58,7 @@ class ClewLinkPreview extends FloatingPane {
 	#hideTimer = null;
 	#height = MIN_H;
 	#pointerInside = false;
+	#before = null;        // what had focus when it showed (a press in it takes focus)
 
 	connectedCallback() {
 		this.innerHTML = '';
@@ -67,7 +73,6 @@ class ClewLinkPreview extends FloatingPane {
 		this.open.type = 'button';
 		this.open.className = 'link-preview-open';
 		this.open.textContent = 'Open';
-		this.open.title = 'Open (⌘-click: in a new tab)';
 		this.open.addEventListener('click', (e) => this.#follow(e.metaKey || e.ctrlKey));
 		this.header.append(this.name, this.open);
 		this.body = document.createElement('div');
@@ -87,7 +92,12 @@ class ClewLinkPreview extends FloatingPane {
 		this.addEventListener('pointerleave', () => { this.#pointerInside = false; this.unhover(); });
 		this.onKey = (e) => { if (e.key === 'Escape' && !this.hidden) this.hide(); };
 		this.onPointerDown = (e) => { if (!this.hidden && !this.contains(e.target)) this.hide(); };
-		this.onBlur = () => this.hide();
+		// A press on a link or text in the frame moves focus INTO it, which
+		// blurs this window too: hiding then took the frame away under the
+		// press, and the click never arrived — a link in a popover was followed
+		// only when focus was already outside the app page (measured
+		// 2026-11-28). The app itself losing focus still hides it.
+		this.onBlur = () => { if (document.activeElement !== this.frame) this.hide(); };
 		document.addEventListener('keydown', this.onKey, true);
 		document.addEventListener('pointerdown', this.onPointerDown, true);
 		window.addEventListener('blur', this.onBlur);
@@ -141,6 +151,9 @@ class ClewLinkPreview extends FloatingPane {
 		clearTimeout(this.#hideTimer);
 		this.#pointerInside = false;
 		if (this.hidePane()) this.classList.remove('shown');
+		// Focus left in the hidden frame would take the next keys nowhere:
+		// back to what had it.
+		if (document.activeElement === this.frame) this.#before?.focus?.({ preventScroll: true });
 	}
 
 	blankFrame() {
@@ -150,6 +163,7 @@ class ClewLinkPreview extends FloatingPane {
 
 	async #show(spec, rect, sourcePath) {
 		const sameTarget = this.#spec && keyOf(this.#spec) === keyOf(spec);
+		if (document.activeElement !== this.frame) this.#before = document.activeElement;
 		this.#spec = spec;
 		this.#rect = rect;
 		this.#sourcePath = sourcePath;
@@ -160,7 +174,9 @@ class ClewLinkPreview extends FloatingPane {
 		this.open.textContent = spec.cite ? 'Show in Library' : 'Open';
 		this.open.title = spec.cite
 			? 'Show this entry in the References panel’s Library (⌘-click: open its PDF, if it has one)'
-			: 'Open (⌘-click: in a new tab)';
+			: /\.pdf$/i.test(spec.path ?? '') ? 'Open (⌘-click: in this pane)'
+				: openInNewTab(spec.path, false, opens()) ? 'Open in a new tab (⌘-click: in this tab)'
+					: 'Open (⌘-click: in a new tab)';
 		this.frame.hidden = spec.kind !== 'block';
 		this.image.hidden = spec.kind !== 'image';
 		this.card.hidden = spec.kind !== 'unresolved';
@@ -205,15 +221,19 @@ class ClewLinkPreview extends FloatingPane {
 
 	onFrameMessage(msg) {
 		// Following a link inside the preview happens in the window; a click
-		// in it never makes it the active tab (`focused` ignored).
+		// in it never makes it the active tab (`focused` ignored). Esc there
+		// — focus is in the frame after a press in it — closes it.
+		if (msg.type === 'escape') { this.hide(); return; }
 		if (!FOLLOWED.has(msg.type)) return;
 		this.hide();
+		// A link clicked in it opens where Open would (its `newTab` is ⌘).
+		if (msg.type === 'link-click') msg = { ...msg, newTab: openInNewTab(msg.target, Boolean(msg.newTab), opens()) };
 		handlePreviewMessage(msg, {
 			mode: 'block', tabId: workspaceStore.activeTab()?.id ?? null, path: this.#sourcePath, post: (m) => this.postToFrame(m),
 		});
 	}
 
-	#follow(newTab) {
+	#follow(modified) {
 		const spec = this.#spec;
 		if (!spec) return;
 		this.hide();
@@ -221,12 +241,15 @@ class ClewLinkPreview extends FloatingPane {
 		// does — or with ⌘, the entry's PDF when it has one.
 		if (spec.cite) {
 			const key = spec.cite[0];
-			if (!newTab) { showCitation(key); return; }
+			if (!modified) { showCitation(key); return; }
 			allBibEntries().then((entries) => {
 				if (!openEntryPdf(entries.find((e) => e.key === key))) showCitation(key);
 			}, () => showCitation(key));
 			return;
 		}
+		// Anything else where the setting says, ⌘-click the other —
+		// link-at.js#openInNewTab.
+		const newTab = openInNewTab(spec.path ?? spec.name, modified, opens());
 		if (spec.kind === 'unresolved') actions.openWikilink(spec.name, { newTab });
 		else {
 			const heading = spec.text?.match(/#([^|\]]+)/)?.[1];

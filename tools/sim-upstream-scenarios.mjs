@@ -12,9 +12,12 @@
 // A no-break space reads as a space (the README writes a chip's &#160; as
 // one). A scenario passes when it finished and no line is a DIFF.
 //
-//   node tools/sim-upstream-scenarios.mjs <Clew.app> <Clew-app dir> <scenario>… [--out <dir>] [--seconds <n>]
-// <scenario> is the name before -scenario.js (live-env-nesting). Headless;
-// each run ends with the app uninstalled and the simulator shut down.
+//   node tools/sim-upstream-scenarios.mjs <Clew.app> <Clew-app dir> <scenario>[=<fixture dir>]… [--out <dir>] [--seconds <n>] [-- <sim-smoke options>]
+// <scenario> is the name before -scenario.js (live-env-nesting); a fixture
+// dir is the vault it runs on (Clew-app's smoke/make-*-vault.mjs makes them;
+// an empty vault otherwise). Options after `--` go to every sim-smoke run
+// (`--default ClewSmokeExportDir=…`, `--collect …`). Headless; each run ends
+// with the app uninstalled and the simulator shut down.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,12 +26,14 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2);
+const passIndex = args.indexOf('--');
+const passThrough = passIndex >= 0 ? args.splice(passIndex).slice(1) : [];
 const option = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : fallback; };
 const OUT = option('--out', fs.mkdtempSync(path.join(os.tmpdir(), 'clew-sim-upstream-')));
 const SECONDS = option('--seconds', '150');
 const [appPath, upstream, ...names] = args;
 if (!appPath || !upstream || !names.length) {
-	console.error('usage: node tools/sim-upstream-scenarios.mjs <Clew.app> <Clew-app dir> <scenario>… [--out <dir>] [--seconds <n>]');
+	console.error('usage: node tools/sim-upstream-scenarios.mjs <Clew.app> <Clew-app dir> <scenario>[=<fixture dir>]… [--out <dir>] [--seconds <n>] [-- <sim-smoke options>]');
 	process.exit(2);
 }
 const readme = fs.readFileSync(path.join(upstream, 'smoke', 'README.md'), 'utf8').split('\n');
@@ -48,10 +53,12 @@ function judge(name, lines) {
 }
 
 let failed = 0;
-for (const name of names) {
+for (const spec of names) {
+	const [name, fixture] = spec.split(/=(.*)/s);
 	const out = path.join(OUT, name);
 	const run = spawnSync(process.execPath, [path.join(root, 'tools', 'sim-smoke.mjs'), appPath,
-		path.join(upstream, 'smoke', `${name}-scenario.js`), '--out', out, '--seconds', SECONDS], { encoding: 'utf8' });
+		path.join(upstream, 'smoke', `${name}-scenario.js`), '--out', out, '--seconds', SECONDS,
+		...(fixture ? ['--fixture', fixture] : []), ...passThrough], { encoding: 'utf8' });
 	const result = fs.existsSync(path.join(out, 'lines.json')) ? JSON.parse(fs.readFileSync(path.join(out, 'lines.json'), 'utf8')) : {};
 	const lines = result.lines ?? [];
 	const judged = judge(name, lines);

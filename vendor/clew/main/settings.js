@@ -35,12 +35,25 @@ const DEFAULTS = {
 	selectionBubble: true,
 	// The `//` menu (editor/complete/slash-commands.js).
 	slashCommands: true,
+	// Spell checking in the note editor (renderer/editor/spellcheck.js,
+	// main/spellcheck.js): the platform's checker, kept off what is not prose.
+	spellcheck: true,
+	// Windows and Linux only (Hunspell; macOS's checker follows the system's
+	// languages): the dictionaries' language codes, [] for the system's own.
+	spellcheckLanguages: [],
 	// Link hover previews (editor/link-hover.js): 'hover' | 'mod' | 'off'.
 	linkPreview: 'hover',
+	// Where a link followed from one opens — its Open, its "No note called …"
+	// card, a link clicked in it (editor/link-at.js#openInNewTab; the owner,
+	// 2026-11-28): 'new-tab' | 'this-tab', ⌘-click the other.
+	linkPreviewOpens: 'new-tab',
 	// The live preview pane (editor/preview-pane.js): 'on' | 'off'.
 	previewPane: 'on',
 	// The graph's References toggle (clew-graph-view.js, §5.14).
 	graphReferences: false,
+	// How paragraphs are set apart in reading view, its PDF and live edit
+	// (renderer/lib/preview-look.js): 'spaced' | 'indented' (book style).
+	readingParagraphs: 'spaced',
 	// Footnotes in the margin (§5.16): 'auto' (a wide pane with room) | 'on' | 'off'.
 	sidenotes: 'auto',
 	explorerOpenMode: 'new-tab', // how newly created note tabs open ('source'|'reading')

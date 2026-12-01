@@ -34,7 +34,7 @@ import { VaultManager, VAULT_ROOT, GLOBAL_PLUGINS_ROOT, normalizeAccess } from '
 import { RenderService } from './render-service.js';
 import { settings } from './settings.js';
 import { bridgeCall, toBase64 } from './native-bridge.js';
-import { ARM_SCRIPT, BOOK_ARM_SCRIPT, READY_PROBE, LIGHT_THEME_SCRIPT, PAPER_SIZES } from './print-pdf.js';
+import { ARM_SCRIPT, BOOK_ARM_SCRIPT, READY_PROBE, lightThemeScript, PAPER_SIZES } from './print-pdf.js';
 import { createNotesExport } from './export-notes.js';
 import { SNAPSHOT_SCRIPT, SHARE_IMAGE_MAX, SHARE_IMAGES_MAX, shareLeaks } from './html-share.js';
 import { createColonConversion } from './colon-conversion.js';
@@ -230,6 +230,7 @@ export function createClewShim({ workerFactory, assetLoader, iconTableLoader } =
 	const notesExport = createNotesExport({
 		vaults, bridgeCall, send,
 		paperSize: () => settings.get('printPaperSize'),
+		paragraphs: () => settings.get('readingParagraphs'),
 		intoVault: async (rels) => {
 			for (const rel of rels) vfs.patch(vaults.resolve(rel), '', Date.now());
 			structureChanged();
@@ -993,6 +994,11 @@ export function createClewShim({ workerFactory, assetLoader, iconTableLoader } =
 			// The global callout types: the worker and the editor.
 			if (key === 'callouts') await calloutsChanged({});
 		},
+		// Spell checking's languages, for Settings (main/spellcheck.js#spellInfo,
+		// Clew-app 9bcd744). The iPad's checker is the system's, in the
+		// languages of its keyboards: none to choose here, as on a Mac, so
+		// Settings shows the switch alone.
+		[CH.SPELL_INFO]: () => ({ chooseLanguages: false, platform: 'ios', available: [], languages: [], unknown: [], fromSystem: true }),
 		[CH.VSTATE_LOAD]: ({ name }) => vaults.loadState(sanitizeStateName(name)),
 		[CH.VSTATE_SAVE]: ({ name, data }) => vaults.saveState(sanitizeStateName(name), data),
 
@@ -1105,7 +1111,7 @@ export function createClewShim({ workerFactory, assetLoader, iconTableLoader } =
 					paperSize: PAPER_SIZES.includes(paper) ? paper : 'a4',
 					arm: ARM_SCRIPT,
 					probe: READY_PROBE,
-					lightTheme: LIGHT_THEME_SCRIPT,
+					lightTheme: lightThemeScript(settings.get('readingParagraphs')),
 				});
 				return { shared: true };
 			}
@@ -1165,7 +1171,7 @@ export function createClewShim({ workerFactory, assetLoader, iconTableLoader } =
 				url: `clew-preview://vault/${encodeURIComponent(vaults.sessionId)}/${encoded}.html`,
 				arm: ARM_SCRIPT,
 				probe: READY_PROBE,
-				lightTheme: LIGHT_THEME_SCRIPT,
+				lightTheme: lightThemeScript(settings.get('readingParagraphs')),
 				script: SNAPSHOT_SCRIPT,
 				maxImage: SHARE_IMAGE_MAX,
 				maxTotal: SHARE_IMAGES_MAX,
@@ -1217,7 +1223,7 @@ export function createClewShim({ workerFactory, assetLoader, iconTableLoader } =
 				paperSize: PAPER_SIZES.includes(paper) ? paper : 'a4',
 				arm: BOOK_ARM_SCRIPT,
 				probe: READY_PROBE,
-				lightTheme: LIGHT_THEME_SCRIPT,
+				lightTheme: lightThemeScript(settings.get('readingParagraphs')),
 			});
 			const placed = placeWarnings(warnings, new Map(names.map((n, i) => [n, chapters[i].resolved])), masterRel);
 			const later = laterNotice(master.later);
