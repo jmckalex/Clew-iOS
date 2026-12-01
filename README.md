@@ -18,6 +18,7 @@ is only needed when re-syncing from upstream.
 ```sh
 npm install                 # legacy-peer-deps is set in .npmrc
 npm run sync-upstream       # refresh vendor/ + seed-vault from ../Clew-app (optional)
+npm run engine-deps         # the engine's own dependencies, from vendor/jmarkdown/package-lock.json (npm ci; the build refuses without)
 npm run sync-mptikz         # stage the wasm TeX engines (74 MB, gitignored) — figures need them
 npm run build               # engine worker, app bundle, preview clients, webroot
 npm test                    # engine renders + services suites (node --test)
