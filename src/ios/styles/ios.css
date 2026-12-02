@@ -414,3 +414,64 @@ body.is-ios .conflict-banner button { min-height: 44px; }
    06ed5cd) outlived its use once upstream made the edge inert, and the
    owner saw it as a stray handle over every diagram (2026-10-15). */
 body.is-ios .le-frame-reveal::after { content: ''; position: absolute; inset: -9px; }
+
+/* ---- Settings in a narrow pane (src/shim/settings-narrow.js; the owner's
+   Q1 answer, "(B) Adapt", 2026-12-01). Below 600 px of the VIEW's own width
+   upstream's sidebar becomes the list of pages, full width, with its search
+   box; a page opens across the pane under "‹ Settings". As the mock-up the
+   owner chose from (settings-narrow-mock-b-*.png): 16 px rows, a chevron,
+   the page's padding 18 px. */
+.settings-view.is-narrow { flex-direction: column; }
+.settings-view.is-narrow:not(.is-narrow-page) .settings-main { display: none; }
+.settings-view.is-narrow:not(.is-narrow-page) .settings-nav {
+	flex: 1;
+	width: 100%;
+	border-right: none;
+	padding: 14px 12px 24px;
+}
+.settings-view.is-narrow.is-narrow-page .settings-nav { display: none; }
+.settings-view.is-narrow .settings-search input { font-size: 16px; padding: 9px 12px 9px 32px; }
+.settings-view.is-narrow .settings-search svg { left: 11px; width: 14px; height: 14px; }
+.settings-view.is-narrow .settings-nav-group { font-size: 12px; margin: 18px 12px 6px; }
+.settings-view.is-narrow .settings-nav-item {
+	justify-content: flex-start;
+	min-height: 44px;
+	font-size: 16px;
+	padding: 11px 12px;
+}
+.settings-view.is-narrow .settings-nav-label { flex: 1; }
+.settings-view.is-narrow .settings-nav-item::after {
+	content: '›';
+	flex: none;
+	font-size: 20px;
+	line-height: 1;
+	color: var(--clew-text-faint);
+}
+.settings-nav-none { display: none; }
+.settings-view.is-narrow .settings-nav-none:not([hidden]) { display: block; font-size: 14px; color: var(--clew-text-faint); margin: 0 12px 8px; }
+.settings-back { display: none; }
+.settings-view.is-narrow.is-narrow-page .settings-back {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	min-height: 44px;
+	box-sizing: border-box;
+	padding: 0 14px;
+	font: inherit;
+	font-family: var(--clew-ui-font);
+	font-size: 16px;
+	color: var(--clew-accent);
+	text-align: left;
+	background: var(--clew-bg-primary);
+	border: none;
+	border-bottom: 1px solid var(--clew-border);
+	cursor: pointer;
+}
+.settings-back svg { width: 10px; height: 16px; flex: none; }
+.settings-view.is-narrow .settings-scroll { padding: 14px 18px 40px; }
+/* A search's results for the one page tapped. */
+.settings-view.is-narrow.is-searching .settings-page.narrow-other { display: none; }

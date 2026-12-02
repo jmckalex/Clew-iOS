@@ -39,6 +39,41 @@ const patched = (file, source, find, replacement) => {
 	return source.replace(find, replacement);
 };
 
+// Settings in a narrow pane (the owner's Q1 answer, "(B) Adapt", 2026-12-01):
+// below 600 px of the view's own width, the list of pages and then a page
+// under "‹ Settings" (src/shim/settings-narrow.js, the look in
+// src/ios/styles/ios.css). Five calls into upstream's view: its width watched
+// while connected; the Back button and the state after every render; a page
+// shown; a page tapped while a search has hits on it (its results, the
+// search kept); a search's "no match" said in the list. Exported for
+// tests/settings-narrow.test.js. Upstream candidate: the view adapts itself.
+export function narrowSettingsPatch(src) {
+	const narrow = JSON.stringify(path.join(root, 'src', 'shim', 'settings-narrow.js'));
+	src = patched('clew-settings-view.js', src,
+		"import { searchTerms, matchesAll, matchRanges, searchUnits } from './settings-search.js';\n",
+		"import { searchTerms, matchesAll, matchRanges, searchUnits } from './settings-search.js';\n"
+		+ `import { watchSettingsWidth, adaptSettings, narrowShow, narrowTap, narrowSearched } from ${narrow};\n`);
+	src = patched('clew-settings-view.js', src,
+		"\t\tthis.listen({ on: (_event, fn) => onSettingsPageRequest(fn) }, 'request', (id) => this.#show(id));\n",
+		"\t\tthis.listen({ on: (_event, fn) => onSettingsPageRequest(fn) }, 'request', (id) => this.#show(id));\n"
+		+ "\t\tthis.listen({ on: () => watchSettingsWidth(this) }, 'width', null);\n");
+	src = patched('clew-settings-view.js', src,
+		"\t\tif (this.#query) this.#search(this.#query);\n\t}\n",
+		"\t\tif (this.#query) this.#search(this.#query);\n\t\tadaptSettings(this);\n\t}\n");
+	src = patched('clew-settings-view.js', src,
+		"\t\tthis.#activate(id);\n\t\tif (this.#main) this.#main.scrollTop = 0;\n\t}\n",
+		"\t\tthis.#activate(id);\n\t\tnarrowShow(this);\n\t\tif (this.#main) this.#main.scrollTop = 0;\n\t}\n");
+	src = patched('clew-settings-view.js', src,
+		"\t\t\titem.addEventListener('click', () => {\n\t\t\t\tif (this.#query) { input.value = ''; this.#search(''); }\n",
+		"\t\t\titem.addEventListener('click', () => {\n"
+		+ "\t\t\t\tif (narrowTap(this, page.id, Boolean(this.#query) && page.count.textContent !== '')) return;\n"
+		+ "\t\t\t\tif (this.#query) { input.value = ''; this.#search(''); }\n");
+	src = patched('clew-settings-view.js', src,
+		"\t\tthis.#highlight(searching ? terms : []);\n",
+		"\t\tnarrowSearched(this, searching && !total);\n\t\tthis.#highlight(searching ? terms : []);\n");
+	return src;
+}
+
 // Engine patch: the config's "Extensions"/"Directives"/"Environments"
 // entries load via runtime `await import(<absolute path>)` — impossible in
 // a bundle. Redirect every dynamic import in metadata-header.js through a
@@ -510,6 +545,8 @@ const rendererPatches = {
 				"\t\tconst autoHint = this.#hint('Lets the keyboard correct a word as you finish it, as it does elsewhere on '\n"
 				+ "\t\t\t+ 'the iPad (with Auto-Correction on in Settings → General → Keyboard). The keyboard may correct inside '\n"
 				+ "\t\t\t+ 'code and maths too. Off, what you type in a note stays as typed. Needs Check spelling.');\n");
+			// The narrow layout's calls (narrowSettingsPatch, above).
+			src = narrowSettingsPatch(src);
 			return { contents: src, loader: 'js' };
 		});
 		// An office document's tab: upstream offers the LibreOffice download

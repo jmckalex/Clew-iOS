@@ -1,10 +1,10 @@
 // Settings on the iPad after Clew-app 56b13f5 (a sidebar of pages, with
 // search), the editor's autocorrect attribute (ad09075), and link previews
-// with a trackpad's hover (5046097, 23eb983), measured in the simulator. Runs tools/sim-scenarios/settings-scenario.js through
-// tools/sim-smoke.mjs on an empty vault and judges its lines; the
-// scenario's screenshots (upstream's sidebar at full width and in a narrow
-// pane, and a mock-up of the narrow layout the owner is asked about) are
-// left in --out for the owner's Q1.
+// with a trackpad's hover (5046097, 23eb983), and Settings in a narrow pane
+// (the owner's Q1 answer, "(B) Adapt"; src/shim/settings-narrow.js),
+// measured in the simulator. Runs tools/sim-scenarios/settings-scenario.js
+// through tools/sim-smoke.mjs on an empty vault and judges its lines; the
+// scenario's screenshots are left in --out.
 //
 //   node tools/sim-settings-checks.mjs <Clew.app> [--out <dir>]
 // Headless; ends with the app uninstalled and the simulator shut down.
@@ -23,7 +23,7 @@ if (!appPath) {
 	process.exit(2);
 }
 const run = spawnSync(process.execPath, [path.join(root, 'tools', 'sim-smoke.mjs'), appPath, path.join(root, 'tools', 'sim-scenarios', 'settings-scenario.js'),
-	'--seconds', '150', '--out', OUT], { encoding: 'utf8' });
+	'--seconds', '200', '--out', OUT], { encoding: 'utf8' });
 process.stdout.write(run.stdout);
 const lines = run.stdout.split('\n').filter((l) => l.startsWith('smoke-settings: ')).map((l) => l.slice(16));
 const line = (head) => lines.find((l) => l.startsWith(head + ' ')) ?? '';
@@ -57,8 +57,47 @@ verdict('preview: a trackpad\'s hover shows the preview; Open goes to a new tab,
 	line('preview new-tab') === 'preview new-tab shown=true title="Open in a new tab (⌘-click: in this tab)" active=Note.md tabs=2 kept=Hover.md', line('preview new-tab'));
 verdict('preview: with linkPreviewOpens \'this-tab\', Open goes in place',
 	/^preview this-tab shown=true title="Open \(⌘-click: in a new tab\)" active=Note\.md tabs=1 /.test(line('preview this-tab')), line('preview this-tab'));
-verdict('narrow: the screenshots for Q1 were taken', ['settings-full-editor', 'settings-narrow-upstream', 'settings-narrow-mock-b-list', 'settings-narrow-mock-b-page']
-	.every((n) => fs.existsSync(path.join(OUT, `${n}.png`))), line('narrow'));
+// Settings in a narrow pane (the owner's Q1 answer, "(B) Adapt"). Each
+// `narrow …` line: pane, narrow, showing (sidebar | list | page), and the
+// list's and the page pane's widths (0: not shown).
+const lay = (head) => {
+	const l = line(head);
+	const m = /pane=(\d+) narrow=(\w+) showing=(\w+) list=(\d+) page=(\d+)/.exec(l);
+	return m ? { l, pane: +m[1], narrow: m[2] === 'true', showing: m[3], list: +m[4], page: +m[5] } : { l };
+};
+const field = (l, key) => (new RegExp(`${key}=(\\S+)`).exec(l) ?? [])[1];
+const fromWide = lay('narrow from-wide');
+verdict('narrow: a narrow pane (under 600 px) shows the page that was showing, across the pane, with Back',
+	fromWide.pane < 600 && fromWide.narrow && fromWide.showing === 'page' && fromWide.list === 0 && fromWide.page === fromWide.pane
+	&& field(fromWide.l, 'active') === 'editor' && field(fromWide.l, 'back') === 'true', fromWide.l);
+const list = lay('narrow back=true');
+verdict('narrow: Back shows the list of pages across the pane, rows of at least 44 pt',
+	list.narrow && list.showing === 'list' && list.list === list.pane && list.page === 0 && +field(list.l, 'item-height') >= 44, list.l);
+const tapped = lay('narrow tap');
+verdict('narrow: a tap opens the page across the pane (its rows wider than the old 126 px page)',
+	tapped.showing === 'page' && tapped.page === tapped.pane && field(tapped.l, 'active') === 'export' && field(tapped.l, 'back') === 'true'
+	&& +field(tapped.l, 'row-width') > 126, tapped.l);
+const sr = lay('narrow search');
+verdict('narrow: search in the list counts and dims the pages', sr.showing === 'list' && sr.l.includes('counts=["editor:2"]') && field(sr.l, 'dim') === String(PAGES.length - 1), sr.l);
+const res = lay('narrow results');
+verdict('narrow: a page with hits opens on its results alone, the words highlighted, the search kept',
+	res.showing === 'page' && res.l.includes('pages=["editor"]') && res.l.includes('rows=["Check spelling","Correct spelling automatically"]')
+	&& +field(res.l, 'highlights') > 0 && res.l.includes('title="Settings matching “spell”"'), res.l);
+const rb = lay('narrow results-back');
+verdict('narrow: Back from the results keeps the query and the counts', rb.showing === 'list' && rb.l.includes('query="spell"') && rb.l.includes('counts=["editor:2"]'), rb.l);
+verdict('narrow: no match is said in the list', line('narrow none').includes('line="No setting matches. Try fewer or shorter words."'), line('narrow none'));
+const rq = lay('narrow request');
+verdict('narrow: openSettings(\'trusted-vaults\') from the list shows that page, with Back',
+	rq.showing === 'page' && field(rq.l, 'active') === 'trusted-vaults' && field(rq.l, 'back') === 'true', rq.l);
+const rw = lay('rewide');
+verdict('wide again: the sidebar and the page kept, no Back',
+	rw.pane >= 600 && !rw.narrow && rw.showing === 'sidebar' && rw.list >= 150 && field(rw.l, 'active') === 'trusted-vaults' && field(rw.l, 'back') === 'false', rw.l);
+const op = lay('narrow open');
+verdict('narrow: Settings opened in a narrow pane shows the list', op.narrow && op.showing === 'list', op.l);
+const opp = lay('narrow open-page');
+verdict('narrow: Settings opened for a page in a narrow pane shows that page', opp.narrow && opp.showing === 'page' && field(opp.l, 'active') === 'vault', opp.l);
+verdict('screenshots: full width, the narrow list, a narrow page, a search\'s results', ['settings-full-editor', 'settings-narrow-list', 'settings-narrow-page', 'settings-narrow-results']
+	.every((n) => fs.existsSync(path.join(OUT, `${n}.png`))), '');
 const failed = verdicts.filter((v) => !v.ok).length;
 fs.writeFileSync(path.join(OUT, 'verdicts.json'), JSON.stringify(verdicts, null, '\t'));
 console.log(`${verdicts.length - failed}/${verdicts.length} passed; results in ${OUT}`);

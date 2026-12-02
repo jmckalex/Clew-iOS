@@ -12,10 +12,12 @@
 //   attr      a note's editor: autocorrect="off" (the setting off, as
 //             CodeMirror has it), "on" with the setting on, "off" again with
 //             spell checking off (autocorrect needs it)
-// Screenshots for the owner's Q1 (UPSTREAM-6341C9E-PLAN.md): upstream's
-// sidebar at the iPad's full width and in a narrow pane (both sidebars
-// open), and a MOCK-UP of (B) at that narrow width — the page list, then a
-// page under "‹ Settings" — drawn with a style and a row added here only.
+//   narrow    Settings in a narrow pane (the owner's Q1 answer, "(B) Adapt";
+//             src/shim/settings-narrow.js): the list of pages, a page across
+//             the pane under "‹ Settings", search in the list, a request, the
+//             pane widened and narrowed again, Settings opened narrow
+// Screenshots: the sidebar at the iPad's full width; the narrow list, a
+// narrow page, and a search's results for one page.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { workspaceStore, editorPool, settingsStore, ipc } = window.__clew;
 const log = (s) => console.log('smoke-settings: ' + s);
@@ -143,40 +145,86 @@ log(`preview this-tab ${await previewOpen()}`);
 settingsStore.set('linkPreviewOpens', 'new-tab');
 settingsStore.set('linkPreview', 'off');
 
-// Screenshots: a narrow pane (both sidebars open), upstream's layout; then
-// the mock-up of (B) at that width.
+// Settings in a narrow pane (the owner's Q1 answer, "(B) Adapt";
+// src/shim/settings-narrow.js). Both sidebars open narrow the view to
+// ~276 px. Each line says the layout: narrow (the view's class), what shows
+// (the list or a page), and the widths of the list and the page pane (0:
+// not shown). Before the change: no narrow layout, the sidebar ~150 px and
+// the page ~126 px beside it.
+const w = (el) => (el ? Math.round(el.getBoundingClientRect().width) : 0);
+const layout = () => {
+	const v = view();
+	const showing = !v.classList.contains('is-narrow') ? 'sidebar' : v.classList.contains('is-narrow-page') ? 'page' : 'list';
+	return `pane=${w(v)} narrow=${v.classList.contains('is-narrow')} showing=${showing} list=${w(v.querySelector('.settings-nav'))} page=${w(v.querySelector('.settings-main'))}`;
+};
+const backButton = () => view().querySelector('.settings-back');
+const back = async () => { const b = backButton(); if (b) tap(b); await sleep(400); return Boolean(b); };
+const shownBack = () => { const b = backButton(); return Boolean(b) && getComputedStyle(b).display !== 'none' && w(b) > 0; };
+const settingsTabs = () => workspaceStore.allGroups().flatMap((g) => g.tabs).filter((t) => t.kind === 'settings');
+const typeSearch = async (q) => {
+	const input = view().querySelector('.settings-search input');
+	input.value = q;
+	input.dispatchEvent(new Event('input', { bubbles: true }));
+	await sleep(450);
+};
+
 open('editor');
 await sleep(400);
+log(`wide ${layout()} active=${active()?.dataset.page}`);
 workspaceStore.setSidebar('left', { open: true, activeTool: 'files' });
 workspaceStore.setSidebar('right', { open: true });
 await sleep(1200);
-log(`narrow pane=${Math.round(view().getBoundingClientRect().width)}px nav=${Math.round(view().querySelector('.settings-nav').getBoundingClientRect().width)}px page=${Math.round(view().querySelector('.settings-main').getBoundingClientRect().width)}px`);
-await window.__clewSmokeShot('settings-narrow-upstream');
-const mock = document.createElement('style');
-mock.textContent = `
-.settings-view.mock-b { flex-direction: column; }
-.settings-view.mock-b.mock-list .settings-main { display: none; }
-.settings-view.mock-b.mock-list .settings-nav { width: 100%; border-right: none; flex: 1; }
-.settings-view.mock-b.mock-list .settings-nav-item { font-size: 16px; padding: 11px 12px; }
-.settings-view.mock-b.mock-page .settings-nav { display: none; }
-.settings-view.mock-b.mock-page .settings-scroll { padding: 12px 18px 40px; }
-.mock-back { display: none; }
-.settings-view.mock-b.mock-page .mock-back { display: block; font: inherit; font-size: 16px; color: var(--clew-accent); background: none; border: none; padding: 4px 0 14px; }`;
-document.head.append(mock);
-const v = view();
-v.classList.add('mock-b', 'mock-list');
-for (const item of v.querySelectorAll('.settings-nav-item')) {
-	const chevron = document.createElement('span');
-	chevron.textContent = '›';
-	chevron.style.color = 'var(--clew-text-faint)';
-	item.append(chevron);
-}
+// The page that was showing stays, across the pane.
+log(`narrow from-wide ${layout()} active=${active()?.dataset.page} back=${shownBack()}`);
+await window.__clewSmokeShot('settings-narrow-page');
+const wentBack = await back();
+const item = view().querySelector('.settings-nav-item[data-page="export"]');
+log(`narrow back=${wentBack} ${layout()} item-height=${Math.round(item?.getBoundingClientRect().height ?? 0)} label-width=${w(item?.querySelector('.settings-nav-label'))}`);
+await window.__clewSmokeShot('settings-narrow-list');
+tap(item);
 await sleep(500);
-await window.__clewSmokeShot('settings-narrow-mock-b-list');
-const back = document.createElement('button');
-back.className = 'mock-back';
-back.textContent = '‹ Settings';
-v.querySelector('.settings-scroll').prepend(back);
-v.classList.replace('mock-list', 'mock-page');
+const firstRow = active()?.querySelector('.settings-row');
+log(`narrow tap ${layout()} active=${active()?.dataset.page} back=${shownBack()} row-width=${w(firstRow)}`);
+await back();
+// A search in the list: its counts; a page with hits opens on its results
+// alone, the words highlighted; Back keeps the search.
+await typeSearch('spell');
+log(`narrow search ${layout()} counts=${JSON.stringify(counts())} dim=${view().querySelectorAll('.settings-nav-item.is-dim').length}`);
+tap(view().querySelector('.settings-nav-item[data-page="editor"]'));
 await sleep(500);
-await window.__clewSmokeShot('settings-narrow-mock-b-page');
+const visiblePages = [...view().querySelectorAll('.settings-page')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.dataset.page);
+const marks = globalThis.CSS?.highlights?.get('clew-settings-match')?.size ?? -1;
+log(`narrow results ${layout()} pages=${JSON.stringify(visiblePages)} rows=${JSON.stringify(searchRows())} highlights=${marks} title=${JSON.stringify(text(view().querySelector('.settings-results-title')))}`);
+await window.__clewSmokeShot('settings-narrow-results');
+await back();
+log(`narrow results-back ${layout()} query=${JSON.stringify(view().querySelector('.settings-search input').value)} counts=${JSON.stringify(counts())}`);
+await typeSearch('zzqx');
+const listNone = view().querySelector('.settings-nav-none');
+log(`narrow none ${layout()} line=${JSON.stringify(listNone && !listNone.hidden ? text(listNone) : '')}`);
+await typeSearch('');
+// A page asked for while the list shows (the trust notice's "Trusted vaults…").
+open('trusted-vaults');
+await sleep(600);
+log(`narrow request ${layout()} active=${active()?.dataset.page} back=${shownBack()}`);
+// Wide again (the sidebars closed): the sidebar, the page kept.
+workspaceStore.setSidebar('left', { open: false });
+workspaceStore.setSidebar('right', { open: false });
+await sleep(1000);
+log(`rewide ${layout()} active=${active()?.dataset.page} back=${shownBack()}`);
+// Settings opened in a narrow pane: the list; opened for a page: that page.
+const reopen = async (page) => {
+	for (const t of settingsTabs()) workspaceStore.closeTab(t.id, { force: true });
+	await sleep(400);
+	workspaceStore.setSidebar('left', { open: true, activeTool: 'files' });
+	workspaceStore.setSidebar('right', { open: true });
+	await sleep(800);
+	open(page);
+	await until(() => view()?.querySelector('.settings-nav-item'));
+	await sleep(900);
+	return `${layout()} active=${active()?.dataset.page}`;
+};
+log(`narrow open ${await reopen()}`);
+log(`narrow open-page ${await reopen('vault')}`);
+workspaceStore.setSidebar('left', { open: false });
+workspaceStore.setSidebar('right', { open: false });
+await sleep(300);
