@@ -15,29 +15,43 @@
 //     at a time, written into the folder by NotesExportFolder.swift, which
 //     never changes a file already there;
 //   - Show in Files: the Files app at the folder.
-// Replace — the old PDFs somewhere recoverable, never deleted — waits on the
-// owner (Clew-boss, 2026-11-24: iOS has no Trash for a local folder, measured
-// 3328 in the simulator). Until then the question offers Keep Both and
-// Cancel, and `replaced` is always 0.
+// Replace (the owner's answers of 2026-12-01/02, rule (A)): each old PDF
+// goes aside only once its new one is made, as on the Mac — an iCloud
+// folder's to the Trash, a local folder's into "Replaced PDFs" at the top of
+// the chosen folder with a hidden record of where each came from
+// (ReplacedPDFs.swift), restored from "Deleted notes…". Never deleted.
 import { isPrintableNote, commonFolder, batchPdfNames, runPrintBatch } from '../../vendor/clew/main/print-batch.js';
 import { CH } from '../../vendor/clew/shared/channels.js';
 import { ARM_SCRIPT, READY_PROBE, lightThemeScript, PAPER_SIZES } from './print-pdf.js';
 
 /**
  * The one question about PDFs already in the folder — export.js#askExisting's
- * words, Keep Both and Cancel its buttons.
+ * words and buttons (Replace, Keep Both, Cancel), Replace said for where the
+ * old ones go by rule (A): the Trash for an iCloud folder, "Replaced PDFs"
+ * in it for a local one.
  * @param {string} folder - the folder's name, as Files shows it
  * @param {string[]} names - the batch's names already taken there
+ * @param {{ iCloud?: boolean }} [where]
  */
-export function existingQuestion(folder, names) {
+export function existingQuestion(folder, names, { iCloud = false } = {}) {
 	const one = names.length === 1;
 	const shown = names.slice(0, 6).map((n) => `• ${n}`);
 	if (names.length > shown.length) shown.push(`• and ${names.length - shown.length} more`);
+	const old = one ? 'one' : 'ones';
+	const replace = iCloud
+		? `Replace moves the old ${old} to the Trash.`
+		: `Replace moves the old ${old} into “Replaced PDFs” in this folder, where Deleted notes… can put ${one ? 'it' : 'them'} back.`;
 	return {
 		title: one ? `"${names[0]}" already exists in "${folder}".` : `${names.length} of these PDFs already exist in "${folder}".`,
-		message: `${shown.join('\n')}\n\nKeep Both numbers the new ${one ? 'one' : 'ones'}, and leaves ${one ? 'the one' : 'those'} already there as ${one ? 'it is' : 'they are'}.`,
-		buttons: [{ id: 'keep', label: 'Keep Both' }, { id: 'cancel', label: 'Cancel', cancel: true }],
+		message: `${shown.join('\n')}\n\n${replace} Keep Both numbers the new ${old}.`,
+		buttons: [{ id: 'replace', label: 'Replace' }, { id: 'keep', label: 'Keep Both' }, { id: 'cancel', label: 'Cancel', cancel: true }],
 	};
+}
+
+/** Where a batch's replaced PDFs went, in the sheet's words. */
+export function replacedWhere(kinds) {
+	if (kinds.has('trash') && kinds.has('folder')) return 'the Trash, or “Replaced PDFs” in this folder';
+	return kinds.has('folder') ? '“Replaced PDFs” in this folder' : 'the Trash';
 }
 
 /** The folder a batch name is written into ('' for the chosen folder itself). */
@@ -80,11 +94,17 @@ export function createNotesExport({ vaults, bridgeCall, send, paperSize, paragra
 			const there = new Set((listed?.files ?? []).map((f) => String(f).toLowerCase()));
 			const taken = (name) => there.has(name.toLowerCase());
 			const clash = plan.filter((p) => taken(p.name));
+			let replace = false;
 			if (clash.length) {
-				const answer = (await bridgeCall('exportFolderAsk', existingQuestion(folder.name, clash.map((p) => p.name))))?.answer;
-				if (answer !== 'keep') return { canceled: true };
-				plan = batchPdfNames(notes, { taken });
+				const answer = (await bridgeCall('exportFolderAsk', existingQuestion(folder.name, clash.map((p) => p.name), { iCloud: folder.iCloud === true })))?.answer;
+				if (answer !== 'replace' && answer !== 'keep') return { canceled: true };
+				if (answer === 'keep') plan = batchPdfNames(notes, { taken });
+				replace = answer === 'replace';
 			}
+			let replaced = 0;
+			const kinds = new Set();
+			const asides = [];
+			let recordFailed = false;
 
 			const paper = String(paperSize() ?? 'a4').toLowerCase();
 			const lightTheme = lightThemeScript(paragraphs());
@@ -94,24 +114,35 @@ export function createNotesExport({ vaults, bridgeCall, send, paperSize, paragra
 				progress: (p) => send(CH.EV_EXPORT_NOTES_PROGRESS, p),
 				print: async (item) => {
 					const encoded = item.path.split('/').map(encodeURIComponent).join('/');
-					await bridgeCall('exportPrintToFolder', {
+					const done = await bridgeCall('exportPrintToFolder', {
 						id: folder.id,
 						name: item.name,
+						replace,
 						url: `clew-preview://vault/${encodeURIComponent(vaults.sessionId)}/${encoded}.html`,
 						paperSize: PAPER_SIZES.includes(paper) ? paper : 'a4',
 						arm: ARM_SCRIPT,
 						probe: READY_PROBE,
 						lightTheme,
 					});
+					if (done?.replaced) {
+						replaced += 1;
+						kinds.add(done.replaced);
+						if (done.aside) asides.push(done.aside);
+						if (done.recordFailed) recordFailed = true;
+					}
 				},
 			});
-			if (typeof folder.inVault === 'string' && result.written.length) {
+			if (typeof folder.inVault === 'string' && (result.written.length || asides.length)) {
 				const base = folder.inVault ? `${folder.inVault}/` : '';
-				await intoVault(result.written.map((name) => base + name)).catch(() => {});
+				await intoVault([...result.written, ...asides].map((name) => base + name)).catch(() => {});
 			}
 			// What the sheet says it wrote to: the folder inside the vault by
 			// its path there, any other by its name — never a device path.
-			return { outDir: folder.inVault || folder.name, ...result, replaced: 0 };
+			return {
+				outDir: folder.inVault || folder.name, ...result, replaced,
+				...(replaced ? { replacedTo: replacedWhere(kinds) } : {}),
+				...(recordFailed ? { recordFailed: true } : {}),
+			};
 		} finally {
 			if (folder?.id) await bridgeCall('exportFolderRelease', { id: folder.id }).catch(() => {});
 			batch = null;

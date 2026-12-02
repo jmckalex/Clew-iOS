@@ -74,3 +74,31 @@ export function restoredEarlierText(item, answer) {
 	const name = baseName(answer.rel);
 	return `Restored “${item.name}” to ${where}${name !== item.name ? `, as “${name}”` : ''}.`;
 }
+
+// ---- Replace's "Replaced PDFs" (ReplacedPDFs.swift) ---------------------------
+
+/** A path's folder in words, inside the chosen folder. */
+const folderOf = (rel) => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : 'the folder’s top');
+
+/** A group's heading: this vault's folder by its path, a picked one by name. */
+export function replacedGroupTitle({ folder, name }) {
+	if (typeof folder === 'string') return folder ? `Replaced PDFs in ${folder}` : 'Replaced PDFs at the vault’s top';
+	return `Replaced PDFs in “${name}”`;
+}
+
+/** A replaced PDF's row: its name, where it goes back to, when it was replaced. */
+export function replacedText(entry, when) {
+	return {
+		name: baseName(entry.file),
+		detail: entry.record
+			? `back to ${folderOf(entry.from)} · replaced ${when(entry.replaced)}`
+			: `no record: back to ${folderOf(entry.from)}`,
+	};
+}
+
+/** What a restore of one says: where it went, and its name when that was taken. */
+export function restoredReplacedText(entry, to) {
+	const wanted = baseName(entry.from);
+	const got = baseName(to);
+	return `Restored “${baseName(entry.file)}” to ${folderOf(to)}${got !== wanted ? `, as “${got}”: “${wanted}” is there` : ''}.`;
+}

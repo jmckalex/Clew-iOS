@@ -24,3 +24,4 @@ run export-jobs "$root/ios/Clew/Sources/ExportJobs.swift" "$root/ios/Tests/Expor
 run notes-export-folder "$root/ios/Clew/Sources/NotesExportFolder.swift" "$root/ios/Tests/NotesExportFolder/main.swift"
 run vault-trash "$root/ios/Clew/Sources/VaultTrash.swift" "$root/ios/Tests/VaultTrash/main.swift"
 run earlier-trash "$root/ios/Clew/Sources/EarlierTrash.swift" "$root/ios/Clew/Sources/VaultTrash.swift" "$root/ios/Clew/Sources/VaultPaths.swift" "$root/ios/Tests/EarlierTrash/main.swift"
+run replaced-pdfs "$root/ios/Clew/Sources/ReplacedPDFs.swift" "$root/ios/Clew/Sources/NotesExportFolder.swift" "$root/ios/Clew/Sources/VaultTrash.swift" "$root/ios/Clew/Sources/VaultPaths.swift" "$root/ios/Tests/ReplacedPDFs/main.swift"

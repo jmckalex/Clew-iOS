@@ -566,6 +566,52 @@ export class VaultManager {
 		return (await bridgeCall('earlierEmpty', { vault: this.realPath }))?.count ?? 0;
 	}
 
+	// ---- Replace's "Replaced PDFs" (ReplacedPDFs.swift) --------------------
+
+	/** This vault's folders holding a "Replaced PDFs" (their vault paths, ''
+	 *  for the top), from the mirror. */
+	replacedFolders() {
+		const out = [];
+		for (const abs of vfs.dirs) {
+			if (!abs.startsWith(`${VAULT_ROOT}/`) || !abs.endsWith('/Replaced PDFs')) continue;
+			const parent = abs.slice(0, -'/Replaced PDFs'.length);
+			out.push(parent === VAULT_ROOT ? '' : parent.slice(VAULT_ROOT.length + 1));
+		}
+		return [...new Set(out)].sort();
+	}
+
+	/** A folder's Replaced PDFs: [{ file, from, replaced?, record }].
+	 *  `where`: { folder } (this vault's, by its path) or { id } (picked). */
+	replacedList(where) {
+		return bridgeCall('replacedList', { vault: this.realPath, ...where });
+	}
+
+	/** `file` back where it came from (numbered beside a PDF there now);
+	 *  in this vault's mirror at once. Returns { to, folderGone }. */
+	async replacedRestore(where, file) {
+		const answer = await bridgeCall('replacedRestore', { vault: this.realPath, ...where, file });
+		if (typeof where.folder === 'string') {
+			const base = where.folder ? `${VAULT_ROOT}/${where.folder}` : VAULT_ROOT;
+			vfs.remove(`${base}/Replaced PDFs/${file}`);
+			if (answer.folderGone) {
+				for (const abs of [...vfs.dirs]) if (abs === `${base}/Replaced PDFs` || abs.startsWith(`${base}/Replaced PDFs/`)) vfs.remove(abs);
+			}
+			vfs.patch(`${base}/${answer.to}`, '', Date.now());
+			this.send('clew:ev-tree-changed', { tree: this.tree() });
+			this.hooks.onStructureChanged?.();
+		}
+		return { to: answer.to, folderGone: answer.folderGone === true };
+	}
+
+	/** Another folder's, through the folder picker: { id, name, isReplacedFolder } or null. */
+	replacedPick() {
+		return bridgeCall('replacedPick', {});
+	}
+
+	replacedRelease(id) {
+		return bridgeCall('replacedRelease', { id });
+	}
+
 	/** Entry `id` deleted for good (the sheet asks first). */
 	async trashPurge(id) {
 		await bridgeCall('trashPurge', { vault: this.realPath, id });

@@ -14,6 +14,8 @@ final class FSBridge: NSObject, WKScriptMessageHandlerWithReply {
 	/// Show in Files.
 	private let exportFolderPicker = FolderPicker()
 	private var exportFolders: [String: (url: URL, scoped: Bool)] = [:]
+	/// Folders picked in "Deleted notes…" for their Replaced PDFs.
+	private var replacedFolders: [String: (url: URL, scoped: Bool)] = [:]
 	private var lastExportFolder: URL?
 	private let quickLook = QuickLookPresenter()
 	private let printer = PdfPrinter()
@@ -672,7 +674,9 @@ final class FSBridge: NSObject, WKScriptMessageHandlerWithReply {
 		// The shim's driver (src/shim/export-notes.js) runs upstream's
 		// print-batch.js; this gives it the folder, what is in it already,
 		// the one question about it, each PDF and the Files app. Nothing in
-		// the folder is ever changed (NotesExportFolder.swift).
+		// the folder is ever written over (NotesExportFolder.swift); Replace
+		// moves an old PDF aside first (rule (A): the Trash for iCloud,
+		// "Replaced PDFs" for a local folder; ReplacedPDFs.swift).
 
 		case "exportFolderPick":
 			// The document picker, as the Mac's one-folder dialog, opening on
@@ -739,6 +743,7 @@ final class FSBridge: NSObject, WKScriptMessageHandlerWithReply {
 				let lightTheme = params["lightTheme"] as? String else { throw ClewError.badPayload }
 			guard let folder = exportFolders[id]?.url else { throw NotesExportFolder.Failure.noSuchFolder }
 			_ = try NotesExportFolder.target(in: folder, name: name)
+			let replace = params["replace"] as? Bool == true
 			guard let webView, let window = webView.window,
 				let handler = webView.configuration.urlSchemeHandler(forURLScheme: "clew-preview") else {
 				return reply(nil, "no window to print from")
@@ -749,8 +754,28 @@ final class FSBridge: NSObject, WKScriptMessageHandlerWithReply {
 				switch result {
 				case .success(let data):
 					self.performIO(reply) {
+						// Replace (the batch's answer): the old PDF goes only now
+						// that its new one is made, as on the Mac — an iCloud
+						// folder's to the Trash, a local one's (or one the Trash
+						// refuses) to "Replaced PDFs"; never deleted.
+						var answer: [String: Any] = ["bytes": data.count]
+						let target = try NotesExportFolder.target(in: folder, name: name)
+						if replace, VaultPaths.entryExists(target.path) {
+							var trashed = false
+							if self.isICloud(folder) {
+								trashed = (try? FileManager.default.trashItem(at: target, resultingItemURL: nil)) != nil
+							}
+							if trashed {
+								answer["replaced"] = "trash"
+							} else {
+								let aside = try ReplacedPDFs.moveAside(name: name, in: folder)
+								answer["replaced"] = "folder"
+								answer["aside"] = "\(ReplacedPDFs.folderName)/\(aside.file)"
+								answer["recordFailed"] = aside.recordFailed
+							}
+						}
 						try NotesExportFolder.writeNew(data, as: name, in: folder)
-						return ["bytes": data.count]
+						return answer
 					}
 				case .failure(let error):
 					reply(nil, error.localizedDescription)
@@ -774,6 +799,42 @@ final class FSBridge: NSObject, WKScriptMessageHandlerWithReply {
 			guard let url = URL(string: "shareddocuments://" + encoded) else { return reply(["opened": false], nil) }
 			UIApplication.shared.open(url) { opened in reply(["opened": opened], nil) }
 
+		// ---- "Replaced PDFs" (ReplacedPDFs.swift): "Deleted notes…"'s section.
+		// A folder is the vault's (`folder`, its vault path) or one picked in
+		// this sheet (`id`); nothing is written outside it.
+		case "replacedList":
+			let folder = try replacedFolder(params)
+			performIO(reply) { ReplacedPDFs.list(in: folder).map(\.dictionary) }
+
+		case "replacedRestore":
+			guard let file = params["file"] as? String else { throw ClewError.badPayload }
+			let folder = try replacedFolder(params)
+			performIO(reply) {
+				let restored = try ReplacedPDFs.restore(file: file, in: folder)
+				return ["to": restored.to, "folderGone": restored.folderGone]
+			}
+
+		case "replacedPick":
+			guard let root = webView?.window?.rootViewController else {
+				return reply(nil, "no view controller to present from")
+			}
+			#if DEBUG
+			if let smoke = UserDefaults.standard.string(forKey: "ClewSmokeReplacedDir"), !smoke.isEmpty {
+				let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+				return reply(addReplacedFolder(docs.appendingPathComponent(smoke, isDirectory: true), scoped: false), nil)
+			}
+			#endif
+			exportFolderPicker.present(from: root, startingAt: nil) { url in
+				guard let url else { return reply(nil, nil) }
+				let scoped = url.startAccessingSecurityScopedResource()
+				reply(self.addReplacedFolder(url, scoped: scoped), nil)
+			}
+
+		case "replacedRelease":
+			guard let id = params["id"] as? String else { throw ClewError.badPayload }
+			if let held = replacedFolders.removeValue(forKey: id), held.scoped { held.url.stopAccessingSecurityScopedResource() }
+			reply(nil, nil)
+
 		case "pickFolder":
 			// Anywhere Files can reach: iCloud Drive, Working Copy, other
 			// providers, or the app's own Documents. External folders get a
@@ -791,6 +852,32 @@ final class FSBridge: NSObject, WKScriptMessageHandlerWithReply {
 		}
 	}
 
+	/// Whether `url` is in iCloud (rule (A)).
+	private func isICloud(_ url: URL) -> Bool {
+		(try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+	}
+
+	/// The folder a "Replaced PDFs" call means: the open vault's `folder`
+	/// (its path there, resolved inside the vault), or one picked (`id`).
+	private func replacedFolder(_ params: [String: Any]) throws -> URL {
+		if let id = params["id"] as? String {
+			guard let url = replacedFolders[id]?.url else { throw NotesExportFolder.Failure.noSuchFolder }
+			return url
+		}
+		guard let rel = params["folder"] as? String else { throw ClewError.badPayload }
+		guard let vault = vaults.currentVaultPath else { throw ClewError.noVault }
+		return rel.isEmpty ? URL(fileURLWithPath: vault, isDirectory: true) : try vaults.resolve(rel)
+	}
+
+	/// A folder picked for its Replaced PDFs, held (security-scoped) until
+	/// the sheet lets it go. Picking "Replaced PDFs" itself is said: its
+	/// PDFs go back to the folder above it, which the pick does not reach.
+	private func addReplacedFolder(_ url: URL, scoped: Bool) -> [String: Any] {
+		let id = UUID().uuidString
+		replacedFolders[id] = (url: url, scoped: scoped)
+		return ["id": id, "name": url.lastPathComponent, "isReplacedFolder": url.lastPathComponent == ReplacedPDFs.folderName]
+	}
+
 	/// A folder chosen for a batch: its id for the calls that follow, its name
 	/// as Files shows it, and its path in the open vault when it is in it.
 	private func addExportFolder(_ url: URL, scoped: Bool) -> [String: Any] {
@@ -802,7 +889,10 @@ final class FSBridge: NSObject, WKScriptMessageHandlerWithReply {
 			let path = url.resolvingSymlinksInPath().path
 			if path == root { inVault = "" } else if path.hasPrefix(root + "/") { inVault = String(path.dropFirst(root.count + 1)) }
 		}
-		return ["id": id, "name": url.lastPathComponent, "inVault": inVault]
+		// Rule (A), the owner's: Replace sends an iCloud folder's old PDFs to
+		// the system's Trash, a local one's to "Replaced PDFs" (ReplacedPDFs.swift).
+		let iCloud = (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+		return ["id": id, "name": url.lastPathComponent, "inVault": inVault, "iCloud": iCloud]
 	}
 
 	private func shareFile(named name: String, data: Data, from webView: WKWebView?) {

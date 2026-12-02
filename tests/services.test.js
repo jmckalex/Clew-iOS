@@ -95,7 +95,7 @@ let fakeShareFails = false;
 // (VaultStore.trash throws), and the vault's trash as the sheet sees it
 // (VaultTrash.swift): what the fake native side answers.
 let fakeTrashFails = false;
-let fakeTrash = { entries: [], restored: null, purged: [], emptied: 0, earlier: [], earlierRestored: null, earlierAsked: [], earlierPurged: [] };
+let fakeTrash = { entries: [], restored: null, purged: [], emptied: 0, earlier: [], earlierRestored: null, earlierAsked: [], earlierPurged: [], replacedAsked: [] };
 const fakeBridge = {
 	calls: [],
 	async call(method, params) {
@@ -225,6 +225,17 @@ const fakeBridge = {
 				return null;
 			case 'earlierEmpty':
 				return { count: 2 };
+			case 'replacedList':
+				fakeTrash.replacedAsked.push(['list', params.folder ?? null, params.id ?? null]);
+				return [{ file: 'Ann.pdf', from: 'Ann.pdf', replaced: 1, record: true }];
+			case 'replacedRestore':
+				fakeTrash.replacedAsked.push(['restore', params.folder ?? null, params.id ?? null, params.file]);
+				return { to: 'Ann 2.pdf', folderGone: true };
+			case 'replacedPick':
+				return { id: 'r1', name: 'Marked', isReplacedFolder: false };
+			case 'replacedRelease':
+				fakeTrash.replacedAsked.push(['release', params.id]);
+				return null;
 			case 'setMtime': {
 				const date = new Date(params.mtimeMs);
 				fs.utimesSync(path.join(params.vault, params.rel), date, date);
@@ -674,6 +685,24 @@ test('"Deleted Before This Update": listed, a restore into this vault in the mir
 	assert.deepEqual(fakeTrash.earlierPurged, ['Cat.md']);
 	assert.equal(await earlier.empty(), 2);
 	await clew.invoke('clew:fs-trash', { path: 'Essays/Ann earlier.md' });
+});
+
+test('"Replaced PDFs": this vault\'s folders found in the mirror; a restore there moves the PDF in the mirror at once and the emptied folder goes; a picked folder\'s passed by id, never touching the mirror', async () => {
+	const { replaced } = shimApi.vaultTrash;
+	services.vaults.addedNatively('PDFs/Replaced PDFs/Ann.pdf');
+	services.vaults.addedNatively('PDFs/Ann.pdf');
+	assert.ok(replaced.folders().includes('PDFs'), `found: ${JSON.stringify(replaced.folders())}`);
+	assert.deepEqual(await replaced.list({ folder: 'PDFs' }), [{ file: 'Ann.pdf', from: 'Ann.pdf', replaced: 1, record: true }]);
+	assert.deepEqual(await replaced.restore({ folder: 'PDFs' }, 'Ann.pdf'), { to: 'Ann 2.pdf', folderGone: true });
+	const tree = JSON.stringify(services.vaults.tree());
+	assert.ok(tree.includes('"Ann 2.pdf"'), 'the restored PDF in the tree');
+	assert.equal(tree.includes('Replaced PDFs'), false, 'the emptied folder gone from it');
+	assert.deepEqual(replaced.folders().includes('PDFs'), false);
+	const p = await replaced.pick();
+	await replaced.restore({ id: p.id }, 'Ann.pdf');
+	await replaced.release(p.id);
+	assert.deepEqual(fakeTrash.replacedAsked, [['list', 'PDFs', null], ['restore', 'PDFs', null, 'Ann.pdf'], ['restore', null, 'r1', 'Ann.pdf'], ['release', 'r1']]);
+	for (const rel of ['PDFs/Ann.pdf', 'PDFs/Ann 2.pdf']) await clew.invoke('clew:fs-trash', { path: rel }).catch(() => {});
 });
 
 test('"Export notes as PDF (reading view)" (Clew-app 393d482): the sheet\'s three channels answer, through the iPad\'s driver (export-notes.js)', async () => {

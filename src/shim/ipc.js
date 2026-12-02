@@ -1353,6 +1353,14 @@ export function createClewShim({ workerFactory, assetLoader, iconTableLoader } =
 			purge: (id) => vaults.earlierPurge(id),
 			empty: () => vaults.earlierEmpty(),
 		},
+		// Replace's "Replaced PDFs" (ReplacedPDFs.swift).
+		replaced: {
+			folders: () => vaults.replacedFolders(),
+			list: (where) => vaults.replacedList(where),
+			restore: (where, file) => vaults.replacedRestore(where, file),
+			pick: () => vaults.replacedPick(),
+			release: (id) => vaults.replacedRelease(id),
+		},
 	};
 	return { clew, native, send, vaultSwitch, vaultTrash, ui, conflicts, capture, services: { vaults, indexer, renderService, kvStore, searchService, settings, exportHost } };
 }

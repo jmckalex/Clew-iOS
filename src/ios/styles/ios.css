@@ -504,3 +504,6 @@ body.is-ios .le-frame-reveal::after { content: ''; position: absolute; inset: -9
 .ios-trash-earlier { margin-top: 18px; }
 .ios-trash-section { margin-top: 0; }
 .ios-trash-found { font-size: 13px; color: var(--clew-text-normal, #e8e8e8); }
+/* Replace's "Replaced PDFs" (ReplacedPDFs.swift): a group per folder. */
+.ios-trash-replaced { margin-top: 18px; }
+.ios-trash-group { margin: 10px 0 4px; font-size: 13px; font-weight: 600; color: var(--clew-text-muted, #999); }

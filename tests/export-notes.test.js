@@ -6,8 +6,13 @@
 // (tools/sim-export-notes-checks.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createNotesExport, existingQuestion } from '../src/shim/export-notes.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createNotesExport, existingQuestion, replacedWhere } from '../src/shim/export-notes.js';
 import { ARM_SCRIPT, READY_PROBE, lightThemeScript } from '../src/shim/print-pdf.js';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 const deferred = () => {
 	let resolve;
@@ -16,7 +21,7 @@ const deferred = () => {
 };
 
 /** A fake bridge: a folder with `files` in it, answers by method. */
-function harness({ folder = { id: 'f1', name: 'Marked', inVault: null }, files = [], answer = 'keep', fail = [], onPrint = null, paragraphs } = {}) {
+function harness({ folder = { id: 'f1', name: 'Marked', inVault: null }, files = [], answer = 'keep', fail = [], onPrint = null, paragraphs, printed: reply = () => ({ bytes: 100 }) } = {}) {
 	const calls = [];
 	const events = [];
 	const resolved = [];
@@ -30,7 +35,7 @@ function harness({ folder = { id: 'f1', name: 'Marked', inVault: null }, files =
 			case 'exportPrintToFolder':
 				await onPrint?.(params);
 				if (fail.includes(params.name)) throw new Error(`could not print ${params.name}`);
-				return { bytes: 100 };
+				return reply(params);
 			case 'exportFolderRelease': return null;
 			case 'exportFolderReveal': return { opened: true };
 			default: throw new Error(`unexpected ${method}`);
@@ -48,14 +53,17 @@ function harness({ folder = { id: 'f1', name: 'Marked', inVault: null }, files =
 	return { exporter, calls, events, resolved, printed, into: () => into };
 }
 
-test('the question about PDFs already there: export.js#askExisting\'s words, Keep Both and Cancel (Replace held for the owner)', () => {
+test('the question about PDFs already there: export.js#askExisting\'s words and buttons, Replace said for where the old ones go (rule (A))', () => {
 	const one = existingQuestion('Marked', ['Ann.pdf']);
 	assert.equal(one.title, '"Ann.pdf" already exists in "Marked".');
-	assert.equal(one.message, '• Ann.pdf\n\nKeep Both numbers the new one, and leaves the one already there as it is.');
-	assert.deepEqual(one.buttons, [{ id: 'keep', label: 'Keep Both' }, { id: 'cancel', label: 'Cancel', cancel: true }], 'no Replace');
-	const many = existingQuestion('Marked', ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf', 'f.pdf', 'g.pdf', 'h.pdf']);
+	assert.equal(one.message, '• Ann.pdf\n\nReplace moves the old one into “Replaced PDFs” in this folder, where Deleted notes… can put it back. Keep Both numbers the new one.');
+	assert.deepEqual(one.buttons, [{ id: 'replace', label: 'Replace' }, { id: 'keep', label: 'Keep Both' }, { id: 'cancel', label: 'Cancel', cancel: true }], 'the Mac\'s three, in its order');
+	const many = existingQuestion('Marked', ['a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf', 'f.pdf', 'g.pdf', 'h.pdf'], { iCloud: true });
 	assert.equal(many.title, '8 of these PDFs already exist in "Marked".');
-	assert.equal(many.message, '• a.pdf\n• b.pdf\n• c.pdf\n• d.pdf\n• e.pdf\n• f.pdf\n• and 2 more\n\nKeep Both numbers the new ones, and leaves those already there as they are.');
+	assert.equal(many.message, '• a.pdf\n• b.pdf\n• c.pdf\n• d.pdf\n• e.pdf\n• f.pdf\n• and 2 more\n\nReplace moves the old ones to the Trash. Keep Both numbers the new ones.', 'an iCloud folder: the Mac\'s words');
+	assert.equal(replacedWhere(new Set(['folder'])), '“Replaced PDFs” in this folder');
+	assert.equal(replacedWhere(new Set(['trash'])), 'the Trash');
+	assert.equal(replacedWhere(new Set(['trash', 'folder'])), 'the Trash, or “Replaced PDFs” in this folder');
 });
 
 test('a batch: the notes only (no drawing, no other file, no repeat), each the vault\'s own, a PDF each by the reading-view printer, progress as the Mac sends it', async () => {
@@ -67,7 +75,7 @@ test('a batch: the notes only (no drawing, no other file, no repeat), each the v
 	assert.deepEqual(h.printed(), ['Ann.pdf', 'Bob.pdf', 'Week 2/Cy.pdf'], 'named from the common folder, subfolders kept');
 	const first = h.calls.find(([m]) => m === 'exportPrintToFolder')[1];
 	assert.deepEqual(first, {
-		id: 'f1', name: 'Ann.pdf', url: 'clew-preview://vault/sABC/Essays/Ann.md.html', paperSize: 'letter',
+		id: 'f1', name: 'Ann.pdf', replace: false, url: 'clew-preview://vault/sABC/Essays/Ann.md.html', paperSize: 'letter',
 		arm: ARM_SCRIPT, probe: READY_PROBE, lightTheme: lightThemeScript('spaced'),
 	}, 'the single note\'s printer and its scripts, the paper size the setting\'s');
 	assert.equal(h.calls.find(([, p]) => p.name === 'Week 2/Cy.pdf')[1].url, 'clew-preview://vault/sABC/Essays/Week%202/Cy.md.html');
@@ -113,6 +121,30 @@ test('PDFs already there: asked once; Cancel goes back to the list and prints no
 	h = harness({ files: ['Other.pdf'] });
 	await h.exporter.print({ paths: ['Ann.md'] });
 	assert.equal(h.calls.filter(([m]) => m === 'exportFolderAsk').length, 0, 'no clash, no question');
+});
+
+test('Replace (rule (A)): every print asked to replace, the count and where they went said; a local folder\'s asides into the explorer too; a record not written said; a failed print replaces nothing', async () => {
+	// A local folder in the vault: the old PDFs into "Replaced PDFs".
+	const aside = (p) => ['Ann.pdf', 'Week 2/Cy.pdf'].includes(p.name) ? { bytes: 1, replaced: 'folder', aside: `Replaced PDFs/${p.name}`, recordFailed: p.name === 'Week 2/Cy.pdf' } : { bytes: 1 };
+	let h = harness({ folder: { id: 'f5', name: 'PDFs', inVault: 'PDFs', iCloud: false }, files: ['Ann.pdf', 'Week 2/Cy.pdf'], answer: 'replace', printed: aside, fail: ['Bob.pdf'] });
+	const r = await h.exporter.print({ paths: ['Ann.md', 'Bob.md', 'Week 2/Cy.md'] });
+	assert.deepEqual(h.calls.filter(([m]) => m === 'exportPrintToFolder').map(([, p]) => [p.name, p.replace]), [['Ann.pdf', true], ['Bob.pdf', true], ['Week 2/Cy.pdf', true]], 'the names as planned, each asked to replace');
+	assert.match(h.calls.find(([m]) => m === 'exportFolderAsk')[1].message, /into “Replaced PDFs” in this folder/, 'asked in a local folder\'s words');
+	assert.deepEqual({ replaced: r.replaced, replacedTo: r.replacedTo, recordFailed: r.recordFailed, written: r.written }, {
+		replaced: 2, replacedTo: '“Replaced PDFs” in this folder', recordFailed: true, written: ['Ann.pdf', 'Week 2/Cy.pdf'],
+	});
+	assert.deepEqual(h.into(), [['PDFs/Ann.pdf', 'PDFs/Week 2/Cy.pdf', 'PDFs/Replaced PDFs/Ann.pdf', 'PDFs/Replaced PDFs/Week 2/Cy.pdf']], 'the new PDFs and the old ones aside, in the explorer');
+	// An iCloud folder: the Trash; nothing aside to show.
+	h = harness({ folder: { id: 'f6', name: 'PDFs', inVault: null, iCloud: true }, files: ['Ann.pdf'], answer: 'replace', printed: () => ({ bytes: 1, replaced: 'trash' }) });
+	const t = await h.exporter.print({ paths: ['Ann.md'] });
+	assert.match(h.calls.find(([m]) => m === 'exportFolderAsk')[1].message, /to the Trash\./);
+	assert.deepEqual({ replaced: t.replaced, replacedTo: t.replacedTo, recordFailed: t.recordFailed }, { replaced: 1, replacedTo: 'the Trash', recordFailed: undefined });
+	// Keep Both: nothing replaced, nothing asked to.
+	h = harness({ files: ['Ann.pdf'], answer: 'keep' });
+	const k = await h.exporter.print({ paths: ['Ann.md'] });
+	assert.equal(k.replaced, 0);
+	assert.equal(k.replacedTo, undefined);
+	assert.equal(h.calls.find(([m]) => m === 'exportPrintToFolder')[1].replace, false);
 });
 
 test('a note that fails is said and passed over; Stop ends it after the note being printed; one batch at a time', async () => {
@@ -161,4 +193,20 @@ test('each PDF\'s paragraphs as reading view sets them (the setting readingParag
 	await h.exporter.print({ paths: ['Ann.md'] });
 	assert.match(h.calls.find(([m]) => m === 'exportPrintToFolder')[1].lightTheme, /paragraphs: 'spaced'/, 'spaced unless told');
 	assert.equal(lightThemeScript('nonsense'), lightThemeScript('spaced'), 'anything but indented is spaced, as main/print-pdf.js reads it');
+});
+
+// The shared sheet's result line on the iPad (scripts/build.js
+// #exportNotesReplacedPatch): where the replaced PDFs went, and a record not
+// written; the patch is only that, and it reaches the built app.
+test('the sheet says where replaced PDFs went (the Trash, or "Replaced PDFs"), and a record not written — the patch, and the built app', async () => {
+	const { exportNotesReplacedPatch } = await import('../scripts/build.js');
+	const vendor = fs.readFileSync(path.join(root, 'vendor', 'clew', 'renderer', 'export-notes.js'), 'utf8');
+	const src = exportNotesReplacedPatch(vendor);
+	assert.ok(src.includes("went to ${result.replacedTo ?? 'the Trash'}.`));\n\tif (result.recordFailed)"));
+	const undone = src.replace("went to ${result.replacedTo ?? 'the Trash'}.`", 'went to the Trash.`')
+		.replace("\tif (result.recordFailed) nodes.push(h('p', 'clew-sheet-explain', 'The note of where each came from could not be written; each goes back to its own place in the folder.'));\n", '');
+	assert.equal(undone, vendor);
+	const bundle = fs.readFileSync(path.join(root, 'dist', 'webroot', 'bundle.js'), 'utf8');
+	assert.match(bundle, /of the same name went to \$\{[\w$]+\.replacedTo\?\?"the Trash"\}\./, 'in the built app');
+	assert.ok(bundle.includes('The note of where each came from could not be written'), 'and the record line');
 });

@@ -13,11 +13,17 @@
 // anything moves; one exact match restores there, anything less offers its
 // places and this vault's top folder (the owner's "Recover via history").
 //
+// And "Replaced PDFs": what Replace in "Export notes as PDF" put aside in a
+// local folder (ReplacedPDFs.swift, rule (A)) — every such folder in this
+// vault, and another folder through the picker (nothing is written outside
+// the folder picked) — each PDF back where it came from.
+//
 // Ways in: the file explorer's menu on its empty space (a build patch,
-// scripts/build.js#explorerTrashPatch) and the palette's "Deleted notes…".
+// scripts/build.js#explorerTrashPatch), "Restore PDFs…" on a "Replaced PDFs"
+// folder's, and the palette's "Deleted notes…".
 import { registerCommand } from '../../vendor/clew/renderer/commands/registry.js';
 import { sheet, button } from './vault-switcher.js';
-import { entryText, restoredText, earlierText, earlierChoices, restoredEarlierText } from './vault-trash-text.js';
+import { entryText, restoredText, earlierText, earlierChoices, restoredEarlierText, replacedGroupTitle, replacedText, restoredReplacedText } from './vault-trash-text.js';
 
 const shim = () => window.__clewShim;
 
@@ -32,11 +38,16 @@ const dateInWords = (ms) => {
 let open = null;
 
 /** The sheet; resolves once it is drawn (for the smoke scenario). */
-export async function openDeletedNotes() {
+export async function openDeletedNotes({ replaced: focus = null } = {}) {
 	if (open) return open;
 	const api = shim()?.vaultTrash;
 	if (!api) return null;
-	const { box, close } = sheet({ label: 'Deleted notes', onClose: () => { open = null; } });
+	// Folders picked for their Replaced PDFs: held until the sheet closes.
+	const picked = [];
+	const { box, close } = sheet({ label: 'Deleted notes', onClose: () => {
+		open = null;
+		for (const p of picked) api.replaced?.release(p.id).catch(() => {});
+	} });
 	open = box;
 	box.classList.add('ios-trash');
 	const head = document.createElement('div');
@@ -58,7 +69,9 @@ export async function openDeletedNotes() {
 	status.setAttribute('aria-live', 'polite');
 	const earlierBox = document.createElement('div');
 	earlierBox.className = 'ios-trash-earlier';
-	box.append(head, about, list, foot, earlierBox, status);
+	const replacedBox = document.createElement('div');
+	replacedBox.className = 'ios-trash-replaced';
+	box.append(head, about, list, foot, earlierBox, replacedBox, status);
 
 	let busy = false;
 	const run = async (fn) => {
@@ -119,7 +132,7 @@ export async function openDeletedNotes() {
 		return h;
 	};
 
-	const render = async () => {
+	let render = async () => {
 		const failed = (err) => { status.textContent = String(err?.message ?? err).replace(/^Error:\s*/, ''); return []; };
 		const entries = await api.list().catch(failed);
 		const earlier = (await api.earlier?.list().catch(failed)) ?? [];
@@ -168,7 +181,55 @@ export async function openDeletedNotes() {
 			async () => { const n = await api.earlier.empty(); return `${n} ${n === 1 ? 'item' : 'items'} deleted for good.`; })));
 		earlierBox.append(earlierFoot);
 	};
+
+	/** Replace's "Replaced PDFs": this vault's, then any picked. */
+	const renderReplaced = async () => {
+		replacedBox.replaceChildren();
+		if (!api.replaced) return;
+		const failed = (err) => { status.textContent = String(err?.message ?? err).replace(/^Error:\s*/, ''); return []; };
+		const groups = [];
+		for (const folder of api.replaced.folders()) groups.push({ where: { folder }, title: replacedGroupTitle({ folder }), entries: await api.replaced.list({ folder }).catch(failed) });
+		for (const p of picked) groups.push({ where: { id: p.id }, title: replacedGroupTitle({ name: p.name }), entries: await api.replaced.list({ id: p.id }).catch(failed) });
+		replacedBox.append(heading('Replaced PDFs'));
+		for (const group of groups) {
+			if (!group.entries.length) continue;
+			const h = document.createElement('p');
+			h.className = 'ios-trash-group';
+			h.dataset.folder = group.where.folder ?? '';
+			h.textContent = group.title;
+			replacedBox.append(h);
+			for (const entry of group.entries) {
+				const { name, detail } = replacedText(entry, dateInWords);
+				replacedBox.append(row(entry.file, name, [['ios-vault-where', detail]], () => [
+					button('Restore', 'ios-vault-button is-restore', () => run(async () =>
+						restoredReplacedText(entry, (await api.replaced.restore(group.where, entry.file)).to))),
+				]));
+			}
+		}
+		if (!groups.some((g) => g.entries.length)) {
+			const none = document.createElement('p');
+			none.className = 'ios-trash-none';
+			none.textContent = 'No replaced PDFs in this vault.';
+			replacedBox.append(none);
+		}
+		const another = document.createElement('div');
+		another.className = 'ios-trash-foot';
+		another.append(button('Replaced PDFs in Another Folder…', 'ios-vault-button is-pick-replaced', () => run(async () => {
+			const p = await api.replaced.pick();
+			if (!p?.id) return '';
+			if (p.isReplacedFolder) {
+				api.replaced.release(p.id).catch(() => {});
+				return 'Choose the folder that holds “Replaced PDFs”, not “Replaced PDFs” itself: its PDFs go back to that folder.';
+			}
+			picked.push(p);
+			return '';
+		})));
+		replacedBox.append(another);
+	};
+	const draw = render;
+	render = async () => { await draw(); await renderReplaced(); };
 	await render();
+	if (focus !== null) replacedBox.querySelector(`.ios-trash-group[data-folder="${CSS.escape(focus.replace(/\/?Replaced PDFs$/, ''))}"]`)?.scrollIntoView({ block: 'start' });
 	return box;
 }
 

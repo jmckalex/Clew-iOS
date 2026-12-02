@@ -131,7 +131,8 @@ export function noteAutocorrectSubscribePatch(src) {
 }
 
 // "Deleted notes…" in the file explorer's menu on its empty space (the
-// owner's answer "iPad trash folder", 2026-12-01): where the vault has no
+// owner's answer "iPad trash folder", 2026-12-01), and "Restore PDFs…" on a
+// "Replaced PDFs" folder's (Replace, rule (A)): where the vault has no
 // Trash, Delete moves an item into the vault's hidden .trash
 // (VaultTrash.swift), which the Files app does not show, so this is the way
 // back (src/shim/vault-trash.js). Exported for tests/vault-trash.test.js.
@@ -141,11 +142,30 @@ export function explorerTrashPatch(src) {
 		"import { ipc, CH } from '../../ipc.js';\n",
 		"import { ipc, CH } from '../../ipc.js';\n"
 		+ `import { openDeletedNotes } from ${trash};\n`);
+	// Replace's "Replaced PDFs" (rule (A)): its folder's menu puts them back.
+	src = patched('clew-file-explorer.js', src,
+		"\t\t\t\t{ label: 'Export notes as PDF (reading view)…', click: () => exportNotesAsPdf({ folder: entry.path }) },\n\t\t\t\t{ separator: true },\n\t\t\t);\n",
+		"\t\t\t\t{ label: 'Export notes as PDF (reading view)…', click: () => exportNotesAsPdf({ folder: entry.path }) },\n\t\t\t\t{ separator: true },\n\t\t\t);\n"
+		+ "\t\t\tif (entry.path.split('/').pop() === 'Replaced PDFs') items.push({ label: 'Restore PDFs…', click: () => openDeletedNotes({ replaced: entry.path }) }, { separator: true });\n");
 	return patched('clew-file-explorer.js', src,
 		"\t\t\t{ label: 'Export notes as PDF (reading view)…', click: () => exportNotesAsPdf() },\n\t\t]);\n",
 		"\t\t\t{ label: 'Export notes as PDF (reading view)…', click: () => exportNotesAsPdf() },\n"
 		+ "\t\t\t{ separator: true },\n"
 		+ "\t\t\t{ label: 'Deleted notes…', click: () => openDeletedNotes() },\n\t\t]);\n");
+}
+
+// Replace's result line on the iPad (rule (A), the owner's): the old PDFs
+// went to the Trash (an iCloud folder) or into "Replaced PDFs" in the chosen
+// folder (a local one), as the driver says in `replacedTo`
+// (src/shim/export-notes.js); and when the record of where they came from
+// could not be written, said. Upstream's line says the Trash, the Mac's only
+// place. Exported for tests/export-notes.test.js. Upstream candidate: the
+// host names where replaced PDFs went.
+export function exportNotesReplacedPatch(src) {
+	return patched('export-notes.js', src,
+		"\tif (replaced) nodes.push(h('p', 'clew-sheet-explain', `${plural(replaced, 'older PDF')} of the same name went to the Trash.`));\n",
+		"\tif (replaced) nodes.push(h('p', 'clew-sheet-explain', `${plural(replaced, 'older PDF')} of the same name went to ${result.replacedTo ?? 'the Trash'}.`));\n"
+		+ "\tif (result.recordFailed) nodes.push(h('p', 'clew-sheet-explain', 'The note of where each came from could not be written; each goes back to its own place in the folder.'));\n");
 }
 
 // Engine patch: the config's "Extensions"/"Directives"/"Environments"
@@ -737,9 +757,9 @@ const rendererPatches = {
 		// web view gives as the Mac's (measured: "MacIntel"), so it would say
 		// Finder. (Upstream candidate: the host names its file browser.)
 		builder.onLoad({ filter: /vendor\/clew\/renderer\/export-notes\.js$/ }, (args) => ({
-			contents: patched('export-notes.js', fs.readFileSync(args.path, 'utf8'),
+			contents: exportNotesReplacedPatch(patched('export-notes.js', fs.readFileSync(args.path, 'utf8'),
 				"navigator.platform.startsWith('Mac') ? 'Show in Finder' : 'Show in Folder'",
-				"'Show in Files'"),
+				"'Show in Files'")),
 			loader: 'js',
 		}));
 		// The shell panel cannot exist on iOS (no PTY), so its command — and
