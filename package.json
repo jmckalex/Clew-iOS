@@ -11,7 +11,7 @@
 	"author": "J. McKenzie Alexander",
 	"scripts": {
 		"build": "node scripts/build.js",
-		"test": "node --test",
+		"test": "node --test \"tests/*.test.js\"",
 		"sync-upstream": "node scripts/sync-upstream.js",
 		"engine-deps": "node scripts/engine-deps.js",
 		"sync-mptikz": "node scripts/stage-mptikz.js",

@@ -23,9 +23,10 @@ const vendorSpellcheck = fs.readFileSync(path.join(editorDir, 'spellcheck.js'), 
 
 let patchedModule;
 before(async () => {
-	// The patched file, bundled beside the build's own test bundle (dist/test,
-	// git-ignored) so its packages resolve to the ones this test uses.
-	const outfile = path.join(root, 'dist', 'test', 'autocorrect-patched.mjs');
+	// The patched file, bundled into dist/check (git-ignored) so its packages
+	// resolve to the ones this test uses — not dist/test, whose files a bare
+	// `node --test` would run as tests (Clew-boss found the count move by one).
+	const outfile = path.join(root, 'dist', 'check', 'autocorrect-patched.mjs');
 	await esbuild.build({
 		stdin: { contents: autocorrectSubscribePatch(vendorAutocorrect), resolveDir: editorDir, sourcefile: 'autocorrect.js', loader: 'js' },
 		bundle: true, format: 'esm', platform: 'neutral', packages: 'external', outfile, logLevel: 'silent',

@@ -1,9 +1,9 @@
-# Handover — 2026-12-01 (TestFlight at 8e20535; the sync to Clew-app 6341c9e, with environments, spell checking, paragraphs and Settings pages, local)
+# Handover — 2026-12-02 (TestFlight at f0849c2, the 6341c9e sync; the owner's iPad answers — narrow Settings, autocorrect at once, Delete into the vault's trash, earlier deletions recovered, Replace — local)
 
 Current state for a fresh session, rewritten whole. Durable architecture
 lives in **README.md** and **PORT-PLAN.md**. Each sync's reasoning and
 measurements are in its record: `UPSTREAM-*-PLAN.md`. The latest records
-are `UPSTREAM-6341C9E-PLAN.md` (environments in live edit, the engine's own lockfile, spell checking, paragraphs, Joined quotes, Settings as pages, 2026-12-01), `UPSTREAM-C37CE1C-PLAN.md` (TeX's log as bytes, folders start closed, live edit's links, @begin(clew-only), Export notes as PDF, 2026-11-24), `UPSTREAM-CFA279B-PLAN.md` (the file explorer's indentation, guides and icons, mp-tikz-wasm 0.5.1, PDF via LaTeX's failure as the Mac says it, 2026-11-12), `UPSTREAM-A14EC13-PLAN.md` (Obsidian's %% comments, TeX's missing files said, Garamond-Math only with maths, then the demo vault at 3f0f667, 2026-10-22), `UPSTREAM-146107C-PLAN.md` (mp-tikz-wasm 0.5.0 pinned, BUILT_IN_TEX, jmarkdown's `%`, 2026-10-22), `UPSTREAM-0768F36-PLAN.md` (jmarkdown 551485a, the numbered hang, the iPad's Mermaid words, 2026-10-21), `UPSTREAM-LATEX-EXPORT-PLAN.md` (the iPad's LaTeX exports: L1, L2, P2 as built), `UPSTREAM-0E773C3-PLAN.md` (the export pipeline's shared modules, quotes and tabs in lists measured, 2026-10-20), `UPSTREAM-0ADA21D-PLAN.md` (list keys, the Next item button, {{TOC}}, title blocks, quotes in lists, 2026-10-20), `UPSTREAM-F0AEAA4-PLAN.md` (EmbedPDF's cards at 208 px, the colon list's fill, the LaTeX refusal, 2026-10-15), `UPSTREAM-EF5F7F2-PLAN.md` (the index cache's save, tables wrapping at words, PDF #page=N, images within a line, 2026-10-15), `UPSTREAM-F4FEB68-PLAN.md` (tables in live edit, the guard, the PDF height upstream, 2026-10-15), `UPSTREAM-185E950-PLAN.md` (the colon retirement and "Convert this vault", 2026-10-11), `HTML-SHARE.md` (the iPad HTML share, 2026-10-11), `UPSTREAM-F959799-PLAN.md` (the figure engine, Proof this chapter, figures
+are `IPAD-ANSWERS-2026-12-PLAN.md` (the owner's iPad answers: Settings in a narrow pane, autocorrect at once, Delete by where the vault is with the vault's own trash, earlier deletions recovered by history, Replace with "Replaced PDFs", 2026-12-02), `UPSTREAM-6341C9E-PLAN.md` (environments in live edit, the engine's own lockfile, spell checking, paragraphs, Joined quotes, Settings as pages, 2026-12-01), `UPSTREAM-C37CE1C-PLAN.md` (TeX's log as bytes, folders start closed, live edit's links, @begin(clew-only), Export notes as PDF, 2026-11-24), `UPSTREAM-CFA279B-PLAN.md` (the file explorer's indentation, guides and icons, mp-tikz-wasm 0.5.1, PDF via LaTeX's failure as the Mac says it, 2026-11-12), `UPSTREAM-A14EC13-PLAN.md` (Obsidian's %% comments, TeX's missing files said, Garamond-Math only with maths, then the demo vault at 3f0f667, 2026-10-22), `UPSTREAM-146107C-PLAN.md` (mp-tikz-wasm 0.5.0 pinned, BUILT_IN_TEX, jmarkdown's `%`, 2026-10-22), `UPSTREAM-0768F36-PLAN.md` (jmarkdown 551485a, the numbered hang, the iPad's Mermaid words, 2026-10-21), `UPSTREAM-LATEX-EXPORT-PLAN.md` (the iPad's LaTeX exports: L1, L2, P2 as built), `UPSTREAM-0E773C3-PLAN.md` (the export pipeline's shared modules, quotes and tabs in lists measured, 2026-10-20), `UPSTREAM-0ADA21D-PLAN.md` (list keys, the Next item button, {{TOC}}, title blocks, quotes in lists, 2026-10-20), `UPSTREAM-F0AEAA4-PLAN.md` (EmbedPDF's cards at 208 px, the colon list's fill, the LaTeX refusal, 2026-10-15), `UPSTREAM-EF5F7F2-PLAN.md` (the index cache's save, tables wrapping at words, PDF #page=N, images within a line, 2026-10-15), `UPSTREAM-F4FEB68-PLAN.md` (tables in live edit, the guard, the PDF height upstream, 2026-10-15), `UPSTREAM-185E950-PLAN.md` (the colon retirement and "Convert this vault", 2026-10-11), `HTML-SHARE.md` (the iPad HTML share, 2026-10-11), `UPSTREAM-F959799-PLAN.md` (the figure engine, Proof this chapter, figures
 in exports measured, 2026-10-10), `UPSTREAM-6B6FBBB-PLAN.md` (PostScript figures, system font families,
 mp-tikz-wasm 0.4.0, 2026-10-10), `UPSTREAM-5ABF52D-PLAN.md` (app secrets,
 book mode phase 2, the book print, 2026-10-10), `UPSTREAM-CBFA692-PLAN.md` (book mode and the demo
@@ -14,10 +14,43 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
 
 ## 1. Where things stand
 
-- **The sync to Clew-app 6341c9e, for ONE TestFlight push (LOCAL,
-  `[ci skip]`, off origin/main 8e20535):** `sync-6341c9e-p1-engine` d538a13
+- **The owner's iPad answers, for ONE TestFlight push (LOCAL, `[ci skip]`,
+  off origin/main f0849c2), each phase verified by Clew-boss:**
+  `ipad-answers-p1-settings` 0ee2c53 → `-p2-autocorrect` 8757498 →
+  `-p4-trash` e7c1fce → `-p5-earlier` 989e045 → `-p5b-fixes` 2c18fed →
+  `-p3-replace` ab37572 → `-p6-record` (this record).
+  IPAD-ANSWERS-2026-12-PLAN.md has the answers, the measurements and the
+  checks.
+  - Settings below 600 px of its own width: the list of pages with search,
+    a page across the pane under "‹ Settings" (src/shim/settings-narrow.js).
+  - Autocorrect's attribute follows its setting at once (p2's patches —
+    retired by the next sync, Clew-app 20fdba6).
+  - **Delete by where the vault is (rule (A)):** a local vault's notes and
+    folders into `<vault>/.trash/<when>/<path>` with a hidden record
+    (VaultTrash.swift), restored from "Deleted notes…" (the explorer's
+    empty space, the palette); an iCloud vault's to the system's Trash.
+    **Measured in the app: trashItem had worked in Clew's Documents all
+    along, into the container's hidden `Documents/.Trash`** — the earlier
+    "3328" came from a spawned probe, not the app.
+  - "Deleted Before This Update": what is in `Documents/.Trash`, matched
+    by the notes' history (EarlierTrash.swift) and put back where it was.
+  - Replace in "Export notes as PDF": a local folder's old PDFs into
+    "Replaced PDFs" with `.replaced.json` (ReplacedPDFs.swift), restored
+    from the sheet or the folder's "Restore PDFs…"; an iCloud folder's to
+    the Trash.
+  - `npm test` names `tests/*.test.js` (a bare `node --test` also ran
+    files under dist/test/).
+  - Simulator harnesses, new: sim-trash-checks.mjs (12),
+    sim-earlier-checks.mjs (9), sim-replace-checks.mjs (9);
+    sim-settings-checks.mjs now 22; sim-smoke.mjs gains `--seed`.
+  - A push needs Clew-boss's check of the tip, then a build commit (no
+    skip marker), on Clew-boss's word.
+- **On TestFlight: origin/main f0849c2** (the 6341c9e sync, pushed
+  2026-12-01 on Clew-boss's word; check-run 142714555769 OK).
+- **The sync to Clew-app 6341c9e (PUSHED in f0849c2):**
+  `sync-6341c9e-p1-engine` d538a13
   → `-p2-engine-deps` bd53c5e → `-p3-reading` 740bcda → `-p4-settings`
-  f35ce30 → `-p6-record` (this record). UPSTREAM-6341C9E-PLAN.md has the
+  f35ce30 → `-p6-record` 9d4edd4. UPSTREAM-6341C9E-PLAN.md has the
   range, the measurements and the checks.
   - Live edit's environments: rules per level, bodies dedented, pairing
     and numbering by name, ⌥⌘E (on the iPad: the toolbar's Block… →
@@ -36,18 +69,13 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
     default), a callout ending at its last `>`.
   - Settings as a sidebar of pages with search, less Office documents and
     Shell. Autocorrect is the keyboard's here; Ctrl-L centres the line.
-  - **With the owner, via Clew-boss:** Q1, the Settings layout in a narrow
-    pane (screenshots and a mock-up in the session's scratchpad
-    s16/q1-settings/); Q2, whether the autocorrect row shows.
+  - Q1 and Q2 (the Settings layout in a narrow pane; the autocorrect row)
+    were answered on 2026-12-01 and are built in the chain above.
   - Simulator harnesses, new: sim-env-checks.mjs (7),
     sim-reading-checks.mjs (8), sim-settings-checks.mjs (11),
     sim-upstream-scenarios.mjs (Clew-app's scenarios verbatim, judged by
     the Mac's recorded values); sim-smoke.mjs emulates a scenario's input
     queue. sim-export-notes-checks.mjs now has 12.
-  - A push needs Clew-boss's verification, then a build commit (no skip
-    marker), on Clew-boss's word.
-- **On TestFlight: origin/main 8e20535** (the c37ce1c sync, pushed
-  2026-11-24 on Clew-boss's word; check-run 138535868116 OK).
 - **The sync to Clew-app c37ce1c (PUSHED in 8e20535):**
   `sync-c37ce1c-p1-latex` 03c0af1 → `-p2-folders` 8d7acd8 → `-p3-live`
   97c556f → `-p4-clew-only` 9abb00c → `-p5-export-notes` d676821 →
@@ -57,9 +85,9 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
     (and a new explorer row is renamed, which it never was on the iPad);
     live edit hides `|external`; `@begin(clew-only)`; "Export notes as
     PDF (reading view)" with Keep Both and Cancel.
-  - **Still with the owner (via Clew-boss), unchanged:** Replace (iOS has
-    no Trash for a local folder, trashItem 3328), and the explorer's
-    Delete falling back to removeItem.
+  - Replace and the explorer's Delete, held then, are answered and built
+    in the iPad-answers chain (§1, top). Its "trashItem 3328" was a
+    spawned probe's, not the app's.
 - **The sync to Clew-app cfa279b (PUSHED in 0456399):**
   `sync-cfa279b-p1-vendor`
   b777db1 → `-p2-build` 69a9156 → `-p3-explorer-vendor` 1b9a213 →
@@ -446,6 +474,13 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
 
 ## 2. Waiting on the owner
 
+- **Device checks from the iPad-answers chain** (IPAD-ANSWERS-2026-12-PLAN.md):
+  - does the Files app's Recently Deleted list Clew's `Documents/.Trash`?
+  - does trashItem work in an iCloud vault (Delete) and an iCloud export
+    folder (Replace)?
+  - the keyboard's autocorrect inside code and maths (before the 0.12.1
+    App Store release);
+  - Settings in Split View and Slide Over.
 - **Push main** (a push to main is a TestFlight build). origin/main is
   841ca1f, pushed 2026-10-21 on the owner's word (the 0e773c3 sync and the
   .tex export; cloud archive OK, check-run 119321826602); then 875e177,
@@ -496,7 +531,13 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
 
 ## 3. Next
 
-- **The next sync's range starts at Clew-app `cfa279b`.**
+- **The next sync's range starts at Clew-app `6341c9e`,** after the
+  iPad-answers chain lands. It retires build.js patches Clew-app has
+  upstreamed (numbered as at f0849c2; IPAD-ANSWERS-2026-12-PLAN.md, end):
+  af9f319 (487–492), f4725a4 (400–401, 407–428 in parts, 471–478; the shim
+  sets `window.clew.host = { touchFirst: true, lacks: ['office', 'shell',
+  'updates', 'pdf-fonts'] }`), 20fdba6 (p2's patches), b2d0ffa (502–512).
+  Still the iPad's: 429–434, 443–449, 457–468.
 - **iPad checks from the cfa279b sync:** the explorer under a finger (a tap,
   a slow drag that scrolls, a long vault), and both themes on the device.
 - **Upstream candidate from the cfa279b sync:** jmarkdown's
