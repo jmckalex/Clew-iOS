@@ -149,7 +149,7 @@ export async function openDeletedNotes() {
 		if (!earlier.length) return;
 		const about = document.createElement('p');
 		about.className = 'ios-trash-about';
-		about.textContent = 'Before this version, Delete put notes in Clew’s own trash, which keeps no folders. '
+		about.textContent = 'Before this version, Delete left notes in a hidden trash that iPadOS keeps for Clew, without their folders. '
 			+ 'Where each came from is read from the notes’ history.';
 		earlierBox.append(heading('Deleted Before This Update'), about);
 		for (const item of earlier) {

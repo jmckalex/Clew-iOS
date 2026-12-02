@@ -95,6 +95,14 @@ do {
 	// A line or so in common is not a likely match: under half of each.
 	snapshot(a, "Ken.md", "2026-11-01 10.00.00", "# Ken\n\none\n\ntwo\n\nthree\n")
 	put(trash, "Ken.md", "# Ken\n\nfour\n\nfive\n\nsix\n")
+	// A short note whose every line is in a much longer snapshot: under half
+	// of the snapshot's lines, so not LIKELY (Clew-boss's gap, 2026-12-02).
+	snapshot(a, "Joe.md", "2026-11-01 10.00.00", "# Joe\n\none\n\ntwo\n\nthree\n\nfour\n\nfive\n\nsix\n")
+	put(trash, "Joe.md", "# Joe\n\none\n")
+	// A folder whose place is still there in the vault: not where it came from.
+	snapshot(a, "Kept/Note.md", "2026-11-01 10.00.00", "# Note\n")
+	put(a, "Kept/Other.md", "still here")
+	put(trash, "Kept/Note.md", "# Note\n")
 	// A folder, by its notes.
 	snapshot(a, "Archive/Lone/Old.md", "2026-11-01 10.00.00", "# Old\n")
 	snapshot(a, "Archive/Lone/Older.md", "2026-11-01 10.00.00", "# Older\n")
@@ -117,6 +125,8 @@ do {
 	check(said("Fay.md") == [], "a note still there is no candidate")
 	check(said("Hal.md") == [], "the name, but not the text: none")
 	check(said("Ken.md") == [], "a heading in common, under half the lines: none")
+	check(said("Joe.md") == [], "all its lines in a longer snapshot, under half of the snapshot's: none")
+	check(said("Kept") == [], "a folder whose place is still there: none")
 	check(said("Lone") == ["Vault A:Archive/Lone:exact:2"] && items["Lone"]?.isFolder == true, "a folder, by its notes: \(said("Lone"))")
 	check(said("Scan.pdf") == [], "a PDF: no history")
 
