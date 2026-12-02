@@ -74,6 +74,62 @@ export function narrowSettingsPatch(src) {
 	return src;
 }
 
+// Autocorrect's attribute follows its setting AT ONCE (the owner's Q2 answer,
+// "(A) Show it, off", 2026-12-01; Clew-boss: Clew-app builds this upstream to
+// exactly this shape, its queued item (c), and the next sync drops the
+// patch). Upstream's autocorrect.js gives `autocorrect="on"` through a
+// function source, read only at the editor's next update, so turning the
+// setting on or off changed nothing until something else did (measured:
+// on=off, on-after-update=on). As spellcheck.js does for its own setting:
+// autocorrect() takes `subscribe`; its plugin dispatches a no-op effect when
+// enabled(state) flips, so the attributes are read again; noteAutocorrect
+// subscribes to the settings store. Exported for tests/autocorrect-subscribe.test.js.
+export function autocorrectSubscribePatch(src) {
+	src = patched('autocorrect.js', src,
+		"import { Transaction, Prec } from '@codemirror/state';\n",
+		"import { Transaction, Prec, StateEffect } from '@codemirror/state';\n");
+	src = patched('autocorrect.js', src,
+		"const reverted = new Set();\n",
+		"const reverted = new Set();\n"
+		+ "/** The setting changed: re-read it. */\n"
+		+ "const refresh = StateEffect.define();\n");
+	src = patched('autocorrect.js', src,
+		"export function autocorrect({ enabled, spelling = () => globalThis.window?.clew?.spelling }) {\n",
+		"export function autocorrect({ enabled, spelling = () => globalThis.window?.clew?.spelling, subscribe }) {\n");
+	src = patched('autocorrect.js', src,
+		"\t\t\tthis.recent = [];\n\t\t}\n",
+		"\t\t\tthis.recent = [];\n"
+		+ "\t\t\t// The attribute below is a function source, read on every update,\n"
+		+ "\t\t\t// so a flip applies at the next one — this makes one when the\n"
+		+ "\t\t\t// setting changes.\n"
+		+ "\t\t\tthis.was = enabled(view.state);\n"
+		+ "\t\t\tthis.off = subscribe?.(() => {\n"
+		+ "\t\t\t\tconst now = enabled(this.view.state);\n"
+		+ "\t\t\t\tif (now !== this.was) { this.was = now; this.view.dispatch({ effects: refresh.of(null) }); }\n"
+		+ "\t\t\t});\n"
+		+ "\t\t}\n");
+	src = patched('autocorrect.js', src,
+		"\t\tupdate(u) {\n\t\t\tconst ours = ",
+		"\t\tupdate(u) {\n\t\t\tthis.was = enabled(u.state);\n\t\t\tconst ours = ");
+	src = patched('autocorrect.js', src,
+		"\t\t\tview.dispatch(correctionSpec({ from: last.from, to: last.to, insert: last.original }, REVERT_EVENT));\n"
+		+ "\t\t\treturn true;\n\t\t}\n\t});\n",
+		"\t\t\tview.dispatch(correctionSpec({ from: last.from, to: last.to, insert: last.original }, REVERT_EVENT));\n"
+		+ "\t\t\treturn true;\n\t\t}\n\n"
+		+ "\t\tdestroy() { this.off?.(); }\n\t});\n");
+	return src;
+}
+
+/** noteAutocorrect hears the settings store (autocorrectSubscribePatch). */
+export function noteAutocorrectSubscribePatch(src) {
+	return patched('spellcheck.js', src,
+		"\tenabled: (state) => settingsStore.get('autocorrect') === true && settingsStore.get('spellcheck') !== false\n"
+		+ "\t\t&& state.doc.length <= SPELL_MAX_DOC,\n});\n",
+		"\tenabled: (state) => settingsStore.get('autocorrect') === true && settingsStore.get('spellcheck') !== false\n"
+		+ "\t\t&& state.doc.length <= SPELL_MAX_DOC,\n"
+		+ "\tsubscribe: (fn) => settingsStore.on('settings-changed', fn),\n});\n");
+}
+
 // Engine patch: the config's "Extensions"/"Directives"/"Environments"
 // entries load via runtime `await import(<absolute path>)` — impossible in
 // a bundle. Redirect every dynamic import in metadata-header.js through a
@@ -549,6 +605,15 @@ const rendererPatches = {
 			src = narrowSettingsPatch(src);
 			return { contents: src, loader: 'js' };
 		});
+		// Autocorrect's attribute at once (autocorrectSubscribePatch, above).
+		builder.onLoad({ filter: /vendor\/clew\/renderer\/editor\/autocorrect\.js$/ }, (args) => ({
+			contents: autocorrectSubscribePatch(fs.readFileSync(args.path, 'utf8')),
+			loader: 'js',
+		}));
+		builder.onLoad({ filter: /vendor\/clew\/renderer\/editor\/spellcheck\.js$/ }, (args) => ({
+			contents: noteAutocorrectSubscribePatch(fs.readFileSync(args.path, 'utf8')),
+			loader: 'js',
+		}));
 		// An office document's tab: upstream offers the LibreOffice download
 		// (and, with a desktop LibreOffice, a PDF preview); iOS has neither,
 		// and the download button would spin forever on an engine that never

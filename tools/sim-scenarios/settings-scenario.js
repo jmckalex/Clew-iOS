@@ -62,7 +62,8 @@ search.dispatchEvent(new Event('input', { bubbles: true }));
 await sleep(500);
 const counts = () => [...view().querySelectorAll('.settings-nav-item')].map((b) => [b.dataset.page, text(b.querySelector('.settings-nav-count'))]).filter(([, n]) => n).map(([p, n]) => `${p}:${n}`);
 const searchRows = () => [...view().querySelectorAll('.settings-page .settings-row')].filter((r) => !r.closest('.search-miss') && !r.hidden && getComputedStyle(r).display !== 'none').map((r) => text(r).slice(0, 40));
-log(`search spell counts=${JSON.stringify(counts())} rows=${JSON.stringify(searchRows())} dim=${view().querySelectorAll('.settings-nav-item.is-dim').length}`);
+log(`search spell counts=${JSON.stringify(counts())} rows=${JSON.stringify(searchRows())} dim=${view().querySelectorAll('.settings-nav-item.is-dim').length} highlights=${globalThis.CSS?.highlights?.get('clew-settings-match')?.size ?? -1}`);
+await window.__clewSmokeShot('settings-search-wide');
 search.value = 'zzqx';
 search.dispatchEvent(new Event('input', { bubbles: true }));
 await sleep(400);
@@ -84,9 +85,11 @@ await sleep(800);
 const attr = () => editorPool.get(tab.id).view.contentDOM.getAttribute('autocorrect');
 // Each setting change read twice: at once, and after the editor's next
 // update (any transaction — a tap's selection is one). autocorrect.js's
-// attribute is a function source, read on every update, and nothing makes
-// one when `autocorrect` itself changes (spellcheck.js subscribes to its
-// setting; autocorrect.js does not).
+// attribute is a function source, read on every update; upstream made no
+// update when `autocorrect` itself changed, so the attribute lagged
+// (on=off, on-after-update=on). The iPad's patch (scripts/build.js
+// #autocorrectSubscribePatch, Clew-app's item (c)) subscribes, as
+// spellcheck.js does: at once.
 const update = async () => { const v = editorPool.get(tab.id).view; v.dispatch({ selection: v.state.selection }); await sleep(300); return attr(); };
 const a0 = attr();
 settingsStore.set('autocorrect', true);
