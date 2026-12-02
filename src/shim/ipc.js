@@ -1340,7 +1340,14 @@ export function createClewShim({ workerFactory, assetLoader, iconTableLoader } =
 	};
 
 
-	return { clew, native, send, vaultSwitch, ui, conflicts, capture, services: { vaults, indexer, renderService, kvStore, searchService, settings, exportHost } };
+	// The vault's own trash, for "Deleted notes…" (vault-trash.js).
+	const vaultTrash = {
+		list: () => vaults.trashList(),
+		restore: (id) => vaults.trashRestore(id),
+		purge: (id) => vaults.trashPurge(id),
+		empty: () => vaults.trashEmpty(),
+	};
+	return { clew, native, send, vaultSwitch, vaultTrash, ui, conflicts, capture, services: { vaults, indexer, renderService, kvStore, searchService, settings, exportHost } };
 }
 
 export { CH, VAULT_ROOT, toBase64 };

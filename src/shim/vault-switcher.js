@@ -18,8 +18,9 @@ import { registerCommand } from '../../vendor/clew/renderer/commands/registry.js
 const shim = () => window.__clewShim;
 
 /** A modal sheet: centred, above everything, fitted to the VISUAL viewport
- *  (the software keyboard may be up), closed by Esc or its backdrop. */
-function sheet({ label, onClose }) {
+ *  (the software keyboard may be up), closed by Esc or its backdrop. Also
+ *  "Deleted notes…"'s (vault-trash.js). */
+export function sheet({ label, onClose }) {
 	const backdrop = document.createElement('div');
 	backdrop.className = 'ios-sheet-backdrop';
 	const box = document.createElement('div');
@@ -55,7 +56,7 @@ function sheet({ label, onClose }) {
 	return { box, close, fit };
 }
 
-const button = (text, className, onClick) => {
+export const button = (text, className, onClick) => {
 	const b = document.createElement('button');
 	b.type = 'button';
 	b.className = className;

@@ -499,11 +499,49 @@ export class VaultManager {
 		try { renamePdfMeta(VAULT_ROOT, rel, newRel); } catch (err) { console.warn('[clew-ios] pdf-citations rename:', err?.message ?? err); }
 	}
 
+	/** Delete: the device's Trash where the vault has one, else the vault's
+	 *  own .trash (VaultStore.trash, VaultTrash.swift) — never erased. The
+	 *  device first: a move that fails leaves the note where it was, in the
+	 *  explorer too (the mirror went first until 2026-12-02). */
 	async trash(rel) {
-		vfs.rm(this.resolve(rel));
+		const abs = this.resolve(rel);
 		await bridgeCall('trash', { vault: this.realPath, rel });
+		vfs.rm(abs);
 		this.send('clew:ev-tree-changed', { tree: this.tree() });
 		this.hooks.onStructureChanged?.();
+	}
+
+	// ---- the vault's own trash ("Deleted notes…", vault-trash.js) ----------
+
+	/** Clew's entries in the vault's .trash, newest first:
+	 *  [{ id, path, deleted (ms), folder, record }]. */
+	trashList() {
+		return bridgeCall('trashList', { vault: this.realPath });
+	}
+
+	/** Entry `id` put back where it was, or numbered beside it when that
+	 *  name is taken; into the mirror and the explorer at once (the rescan
+	 *  would bring back text files only). Returns { rel, folder }. */
+	async trashRestore(id) {
+		const { rel, folder = false, files = {} } = await bridgeCall('trashRestore', { vault: this.realPath, id });
+		// An empty folder has no file to bring it into the mirror.
+		if (folder && !Object.keys(files).length) vfs.mkdir(`${VAULT_ROOT}/${rel}`);
+		for (const [fileRel, entry] of Object.entries(files)) {
+			vfs.patch(`${VAULT_ROOT}/${fileRel}`, entry.text ?? '', entry.mtimeMs ?? Date.now());
+		}
+		this.send('clew:ev-tree-changed', { tree: this.tree() });
+		this.hooks.onStructureChanged?.();
+		return { rel, folder };
+	}
+
+	/** Entry `id` deleted for good (the sheet asks first). */
+	async trashPurge(id) {
+		await bridgeCall('trashPurge', { vault: this.realPath, id });
+	}
+
+	/** All of Clew's trash deleted for good (the sheet asks first). */
+	async trashEmpty() {
+		return (await bridgeCall('trashEmpty', { vault: this.realPath }))?.count ?? 0;
 	}
 
 	reveal() { /* no Finder on iOS */ }

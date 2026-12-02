@@ -166,6 +166,15 @@ do {
 	check(fourth.added.isEmpty && fourth.updated == ["Apps/Ticker/app.js"], "newer bundle: \(fourth)")
 	check(read(target, "Welcome.md") == "Welcome, v1 — and my own edit.\n", "still the user's")
 	check(DemoSync.listFiles(target) == ["Apps/Ticker/app.js", "Welcome.md"], "only those two: \(DemoSync.listFiles(target))")
+	// Deleted into the vault's own .trash (VaultTrash.swift, rule (A)): it
+	// stays deleted, and the trash is neither read nor written.
+	let binned = target.appendingPathComponent(".trash/2026-12-02 10.00.00/Welcome.md")
+	try! fm.createDirectory(at: binned.deletingLastPathComponent(), withIntermediateDirectories: true)
+	try! fm.moveItem(at: target.appendingPathComponent("Welcome.md"), to: binned)
+	let fifth = try! DemoSync.sync(source: source, target: target, history: history)
+	check(fifth.added.isEmpty && !has(target, "Welcome.md"), "a demo note in the vault's .trash is not brought back: \(fifth)")
+	check(read(target, ".trash/2026-12-02 10.00.00/Welcome.md") == "Welcome, v1 — and my own edit.\n", "the trash's copy untouched")
+	check(DemoSync.listFiles(target) == ["Apps/Ticker/app.js"], "the trash is not listed: \(DemoSync.listFiles(target))")
 	// The record's shape is desktop's (JSON.stringify(…, null, '\t')).
 	check(DemoSync.recordText(["b": "x", "a": nil]) == "{\n\t\"version\": 2,\n\t\"files\": {\n\t\t\"a\": null,\n\t\t\"b\": \"x\"\n\t}\n}", "the record's text")
 	check(DemoSync.recordText([:]) == "{\n\t\"version\": 2,\n\t\"files\": {}\n}", "an empty record's text")

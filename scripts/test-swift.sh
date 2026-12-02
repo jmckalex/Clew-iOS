@@ -22,3 +22,4 @@ run app-secrets "$root/ios/Clew/Sources/AppSecrets.swift" "$root/ios/Tests/AppSe
 run colon-conversion "$root/ios/Clew/Sources/ColonConversion.swift" "$root/ios/Clew/Sources/VaultPaths.swift" "$root/ios/Clew/Sources/AtomicFile.swift" "$root/ios/Tests/ColonConversion/main.swift"
 run export-jobs "$root/ios/Clew/Sources/ExportJobs.swift" "$root/ios/Tests/ExportJobs/main.swift"
 run notes-export-folder "$root/ios/Clew/Sources/NotesExportFolder.swift" "$root/ios/Tests/NotesExportFolder/main.swift"
+run vault-trash "$root/ios/Clew/Sources/VaultTrash.swift" "$root/ios/Tests/VaultTrash/main.swift"

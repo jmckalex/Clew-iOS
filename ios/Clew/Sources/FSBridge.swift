@@ -165,6 +165,21 @@ final class FSBridge: NSObject, WKScriptMessageHandlerWithReply {
 			guard let rel = params["rel"] as? String else { throw ClewError.badPayload }
 			performIO(reply) { try self.vaults.trash(rel: rel); return nil }
 
+		// The vault's own trash (VaultTrash.swift): "Deleted notes…".
+		case "trashList":
+			performIO(reply) { try self.vaults.trashList() }
+
+		case "trashRestore":
+			guard let id = params["id"] as? String else { throw ClewError.badPayload }
+			performIO(reply) { try self.vaults.trashRestore(id: id) }
+
+		case "trashPurge":
+			guard let id = params["id"] as? String else { throw ClewError.badPayload }
+			performIO(reply) { try self.vaults.trashPurge(id: id); return nil }
+
+		case "trashEmpty":
+			performIO(reply) { ["count": try self.vaults.trashEmpty()] }
+
 		case "setMtime":
 			guard let rel = params["rel"] as? String, let mtimeMs = params["mtimeMs"] as? Double else {
 				throw ClewError.badPayload

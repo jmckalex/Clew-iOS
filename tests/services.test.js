@@ -91,6 +91,11 @@ const secretScope = (p) => {
 let fakeSnapshot = null;
 let fakeExportTex = null;
 let fakeShareFails = false;
+// Delete where neither the system's Trash nor the vault's .trash takes it
+// (VaultStore.trash throws), and the vault's trash as the sheet sees it
+// (VaultTrash.swift): what the fake native side answers.
+let fakeTrashFails = false;
+let fakeTrash = { entries: [], restored: null, purged: [], emptied: 0 };
 const fakeBridge = {
 	calls: [],
 	async call(method, params) {
@@ -177,8 +182,28 @@ const fakeBridge = {
 				return null;
 			}
 			case 'trash':
+				if (fakeTrashFails) throw new Error('“' + params.rel + '” can’t be moved to the vault’s trash');
 				fs.rmSync(path.join(params.vault, params.rel), { recursive: true, force: true });
 				return null;
+			case 'trashList':
+				return fakeTrash.entries;
+			case 'trashRestore': {
+				// As VaultStore.trashRestore: the item back on disk, its files
+				// answered as a vault opening gives them.
+				const { rel, files } = fakeTrash.restored;
+				for (const [fileRel, text] of Object.entries(files)) {
+					fs.mkdirSync(path.dirname(path.join(params.vault, fileRel)), { recursive: true });
+					fs.writeFileSync(path.join(params.vault, fileRel), text ?? Buffer.from([0x25, 0x50, 0x44, 0x46]));
+				}
+				const answer = {};
+				for (const [fileRel, text] of Object.entries(files)) answer[fileRel] = text == null ? { size: 4, mtimeMs: 1 } : { text, size: text.length, mtimeMs: 1 };
+				return { rel, folder: Object.keys(files).some((f) => f.startsWith(rel + '/')), files: answer };
+			}
+			case 'trashPurge':
+				fakeTrash.purged.push(params.id);
+				return null;
+			case 'trashEmpty':
+				return { count: fakeTrash.emptied };
 			case 'setMtime': {
 				const date = new Date(params.mtimeMs);
 				fs.utimesSync(path.join(params.vault, params.rel), date, date);
@@ -571,6 +596,46 @@ test('the explorer\'s New note, canvas, drawing and folder: the reply comes befo
 		'each create\'s tree came after its reply, with the new row marked');
 	for (const rel of ['Untitled.md', 'Untitled.canvas', 'Untitled.excalidraw.md']) await clew.invoke('clew:fs-trash', { path: rel });
 	await clew.invoke('clew:fs-trash', { path: 'New folder' });
+});
+
+test('Delete: the device first — where nothing takes the note, it stays, in the mirror and the explorer (the owner\'s "iPad trash folder")', async () => {
+	await clew.invoke(CH.NOTE_WRITE, { path: 'Keep me.md', content: 'kept\n' });
+	await native.flush();
+	fakeTrashFails = true;
+	try {
+		await assert.rejects(clew.invoke('clew:fs-trash', { path: 'Keep me.md' }), /can’t be moved to the vault’s trash/);
+	} finally {
+		fakeTrashFails = false;
+	}
+	assert.equal(await clew.invoke(CH.NOTE_READ, { path: 'Keep me.md' }), 'kept\n', 'still in the mirror');
+	assert.ok(JSON.stringify(services.vaults.tree()).includes('Keep me.md'), 'still in the tree');
+	assert.ok(fs.existsSync(path.join(vaultDir, 'Keep me.md')), 'and on the device');
+	await clew.invoke('clew:fs-trash', { path: 'Keep me.md' });
+	assert.equal(JSON.stringify(services.vaults.tree()).includes('Keep me.md'), false, 'moved: gone from the tree');
+});
+
+test('"Deleted notes…": the vault\'s trash listed, an item restored into the mirror and the explorer at once — a binary too — Delete Now and Empty passed through', async () => {
+	const { vaultTrash } = shimApi;
+	fakeTrash.entries = [{ id: '.trash/2026-12-02 10.00.00', path: 'Essays', deleted: 1, folder: true, record: true }];
+	assert.deepEqual(await vaultTrash.list(), fakeTrash.entries);
+	fakeTrash.restored = { rel: 'Essays 2', files: { 'Essays 2/Ann.md': 'Ann\'s essay\n', 'Essays 2/Ann.pdf': null } };
+	let trees = 0;
+	const off = clew.on('clew:ev-tree-changed', () => { trees++; });
+	const answer = await vaultTrash.restore('.trash/2026-12-02 10.00.00');
+	off();
+	assert.deepEqual(answer, { rel: 'Essays 2', folder: true });
+	assert.equal(await clew.invoke(CH.NOTE_READ, { path: 'Essays 2/Ann.md' }), 'Ann\'s essay\n', 'the note readable at once');
+	const tree = JSON.stringify(services.vaults.tree());
+	assert.ok(tree.includes('Ann.md') && tree.includes('Ann.pdf'), 'both in the tree, the PDF too (a rescan brings text only)');
+	assert.ok(trees >= 1, 'the explorer told');
+	assert.equal(fakeBridge.calls.filter(([m]) => m === 'writeText' || m === 'write').filter(([, p]) => p?.rel?.startsWith('Essays 2/')).length, 0,
+		'nothing written back: the files are the device\'s already');
+	await vaultTrash.purge('.trash/2026-12-02 10.00.00');
+	assert.deepEqual(fakeTrash.purged, ['.trash/2026-12-02 10.00.00']);
+	fakeTrash.emptied = 3;
+	assert.equal(await vaultTrash.empty(), 3);
+	for (const rel of ['Essays 2/Ann.md', 'Essays 2/Ann.pdf']) await clew.invoke('clew:fs-trash', { path: rel });
+	await clew.invoke('clew:fs-trash', { path: 'Essays 2' });
 });
 
 test('"Export notes as PDF (reading view)" (Clew-app 393d482): the sheet\'s three channels answer, through the iPad\'s driver (export-notes.js)', async () => {

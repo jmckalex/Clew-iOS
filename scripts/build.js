@@ -130,6 +130,24 @@ export function noteAutocorrectSubscribePatch(src) {
 		+ "\tsubscribe: (fn) => settingsStore.on('settings-changed', fn),\n});\n");
 }
 
+// "Deleted notes…" in the file explorer's menu on its empty space (the
+// owner's answer "iPad trash folder", 2026-12-01): where the vault has no
+// Trash, Delete moves an item into the vault's hidden .trash
+// (VaultTrash.swift), which the Files app does not show, so this is the way
+// back (src/shim/vault-trash.js). Exported for tests/vault-trash.test.js.
+export function explorerTrashPatch(src) {
+	const trash = JSON.stringify(path.join(root, 'src', 'shim', 'vault-trash.js'));
+	src = patched('clew-file-explorer.js', src,
+		"import { ipc, CH } from '../../ipc.js';\n",
+		"import { ipc, CH } from '../../ipc.js';\n"
+		+ `import { openDeletedNotes } from ${trash};\n`);
+	return patched('clew-file-explorer.js', src,
+		"\t\t\t{ label: 'Export notes as PDF (reading view)…', click: () => exportNotesAsPdf() },\n\t\t]);\n",
+		"\t\t\t{ label: 'Export notes as PDF (reading view)…', click: () => exportNotesAsPdf() },\n"
+		+ "\t\t\t{ separator: true },\n"
+		+ "\t\t\t{ label: 'Deleted notes…', click: () => openDeletedNotes() },\n\t\t]);\n");
+}
+
 // Engine patch: the config's "Extensions"/"Directives"/"Environments"
 // entries load via runtime `await import(<absolute path>)` — impossible in
 // a bundle. Redirect every dynamic import in metadata-header.js through a
@@ -441,9 +459,9 @@ const rendererPatches = {
 		// native scrolling, and moves stay available via drag with a
 		// trackpad/mouse or on desktop.
 		builder.onLoad({ filter: /vendor\/clew\/renderer\/components\/panels\/clew-file-explorer\.js$/ }, (args) => ({
-			contents: patched('clew-file-explorer.js', fs.readFileSync(args.path, 'utf8'),
+			contents: explorerTrashPatch(patched('clew-file-explorer.js', fs.readFileSync(args.path, 'utf8'),
 				"row.addEventListener('pointerdown', (e) => this.#maybeStartDrag(e, entry, row));",
-				"row.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') this.#maybeStartDrag(e, entry, row); });"),
+				"row.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') this.#maybeStartDrag(e, entry, row); });")),
 			loader: 'js',
 		}));
 		builder.onLoad({ filter: /vendor\/clew\/renderer\/workspace\/tab-drag\.js$/ }, (args) => ({

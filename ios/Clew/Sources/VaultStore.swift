@@ -954,13 +954,73 @@ final class VaultStore {
 		if let error = bodyError { throw error }
 	}
 
+	/// Delete by rule (A), the owner's (2026-12-02): a LOCAL vault (its root's
+	/// isUbiquitousItem false — "On My iPad", Clew's Documents) straight into
+	/// its own .trash, restorable from "Deleted notes…"; an iCloud vault into
+	/// the system's Trash (Files' Recently Deleted), and its .trash when that
+	/// fails. Never erased: if neither move works, Delete fails and says so.
+	/// (Until 2026-12-02 this was trashItem, else removeItem; in Clew's
+	/// Documents, trashItem lands in the container's own Documents/.Trash.)
+	/// The trash itself is refused (VaultTrash.swift).
 	func trash(rel: String) throws {
-		let url = try resolve(rel)
+		guard let vault = currentVaultPath else { throw ClewError.noVault }
+		let root = URL(fileURLWithPath: vault, isDirectory: true)
+		let isUbiquitous = (try? root.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
 		do {
-			try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-		} catch {
-			try FileManager.default.removeItem(at: url)
+			_ = try VaultTrash.delete(rel: rel, in: root, isUbiquitous: isUbiquitous,
+				systemTrash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }, resolve: resolve)
+		} catch VaultTrash.Failure.refused {
+			throw ClewError.refused(rel)
 		}
+		knownMtimes.removeValue(forKey: rel)
+		for key in knownMtimes.keys where key.hasPrefix(rel + "/") { knownMtimes.removeValue(forKey: key) }
+	}
+
+	// MARK: - The vault's trash ("Deleted notes…", src/shim/vault-trash.js)
+
+	private func vaultRoot() throws -> URL {
+		guard let vault = currentVaultPath else { throw ClewError.noVault }
+		return URL(fileURLWithPath: vault, isDirectory: true)
+	}
+
+	/// The vault's trash, newest first (VaultTrash.Entry.dictionary each).
+	func trashList() throws -> [[String: Any]] {
+		VaultTrash.list(in: try vaultRoot()).map(\.dictionary)
+	}
+
+	/// Entry `id` put back; {rel: where it went, folder, files: the mirror's
+	/// entries for what came back, as a vault opening gives them}.
+	func trashRestore(id: String) throws -> [String: Any] {
+		let rel = try VaultTrash.restore(id: id, in: try vaultRoot(), resolve: resolve)
+		let url = try resolve(rel)
+		var files: [String: Any] = [:]
+		let record = { (fileRel: String, fileURL: URL, mtimeMs: Double, size: Int) in
+			if Self.isText(fileRel) {
+				files[fileRel] = ["text": (try? String(contentsOf: fileURL, encoding: .utf8)) ?? "", "size": size, "mtimeMs": mtimeMs]
+				self.knownMtimes[fileRel] = mtimeMs
+			} else {
+				files[fileRel] = ["size": size, "mtimeMs": mtimeMs]
+			}
+		}
+		var isDir: ObjCBool = false
+		let folder = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
+		if folder {
+			walk(url, rel: rel, downloadDeadline: nil, ancestry: [currentVaultRealRoot ?? url.path]) { record($0, $1, $2, $3) }
+		} else {
+			let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+			record(rel, url, currentMtimeMs(url), values?.fileSize ?? 0)
+		}
+		return ["rel": rel, "folder": folder, "files": files]
+	}
+
+	/// Entry `id` deleted for good (asked first, in the sheet).
+	func trashPurge(id: String) throws {
+		try VaultTrash.purge(id: id, in: try vaultRoot())
+	}
+
+	/// The whole of Clew's trash, for good (asked first). Returns how many.
+	func trashEmpty() throws -> Int {
+		try VaultTrash.empty(in: try vaultRoot())
 	}
 
 	/// stat(2), never a URL's cached resource values (AtomicFile.mtimeMs).
