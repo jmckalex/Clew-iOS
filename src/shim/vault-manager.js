@@ -524,6 +524,13 @@ export class VaultManager {
 	 *  would bring back text files only). Returns { rel, folder }. */
 	async trashRestore(id) {
 		const { rel, folder = false, files = {} } = await bridgeCall('trashRestore', { vault: this.realPath, id });
+		this.#intoMirror(rel, folder, files);
+		return { rel, folder };
+	}
+
+	/** What a restore brought back into this vault: the mirror and the
+	 *  explorer at once (a rescan would bring text files only). */
+	#intoMirror(rel, folder, files) {
 		// An empty folder has no file to bring it into the mirror.
 		if (folder && !Object.keys(files).length) vfs.mkdir(`${VAULT_ROOT}/${rel}`);
 		for (const [fileRel, entry] of Object.entries(files)) {
@@ -531,7 +538,32 @@ export class VaultManager {
 		}
 		this.send('clew:ev-tree-changed', { tree: this.tree() });
 		this.hooks.onStructureChanged?.();
-		return { rel, folder };
+	}
+
+	// ---- "Deleted before this update" (EarlierTrash.swift) ----------------
+
+	/** What Clew's own Documents/.Trash holds from before the vault's trash:
+	 *  [{ id, name, folder, deleted, candidates: [{ vault, path, strength,
+	 *  matched, here }] }], newest first. */
+	earlierList() {
+		return bridgeCall('earlierList', { vault: this.realPath });
+	}
+
+	/** Item `id` back at candidate `choice` (an index into its candidates),
+	 *  or — null — this vault's top folder. Into the mirror when it came
+	 *  back here. Returns { rel, vault, here, matched }. */
+	async earlierRestore(id, choice = null) {
+		const answer = await bridgeCall('earlierRestore', { vault: this.realPath, id, choice });
+		if (answer.here) this.#intoMirror(answer.rel, answer.folder ?? false, answer.files ?? {});
+		return { rel: answer.rel, vault: answer.vault, here: answer.here === true, matched: answer.matched === true };
+	}
+
+	async earlierPurge(id) {
+		await bridgeCall('earlierPurge', { vault: this.realPath, id });
+	}
+
+	async earlierEmpty() {
+		return (await bridgeCall('earlierEmpty', { vault: this.realPath }))?.count ?? 0;
 	}
 
 	/** Entry `id` deleted for good (the sheet asks first). */

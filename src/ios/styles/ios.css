@@ -500,3 +500,7 @@ body.is-ios .le-frame-reveal::after { content: ''; position: absolute; inset: -9
 .ios-trash-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 .ios-trash-foot .ios-trash-ask { justify-content: flex-end; }
 .ios-trash-foot .ios-trash-ask span { text-align: right; }
+/* "Deleted Before This Update": Clew's own Documents/.Trash (EarlierTrash.swift). */
+.ios-trash-earlier { margin-top: 18px; }
+.ios-trash-section { margin-top: 0; }
+.ios-trash-found { font-size: 13px; color: var(--clew-text-normal, #e8e8e8); }

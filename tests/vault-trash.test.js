@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { entryText, restoredText } from '../src/shim/vault-trash-text.js';
+import { entryText, restoredText, earlierText, earlierChoices, restoredEarlierText, placeWords } from '../src/shim/vault-trash-text.js';
 import { explorerTrashPatch } from '../scripts/build.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -24,6 +24,40 @@ test('a row: the name, the folder it was in, when it went', () => {
 test('a restore says where it went, and why when the name was taken', () => {
 	assert.equal(restoredText({ path: 'Essays/Ann.md' }, 'Essays/Ann.md'), 'Restored “Ann.md”.');
 	assert.equal(restoredText({ path: 'Essays/Ann.md' }, 'Essays/Ann 2.md'), 'Restored as “Ann 2.md”: “Ann.md” is taken.');
+});
+
+// "Deleted Before This Update" (EarlierTrash.swift): what a row says before
+// anything moves, and its buttons — one exact match restores there; one
+// likely match says "likely" plainly and offers the top folder too
+// (Clew-boss); a tie offers each place; none, the top folder.
+const exact = { vault: 'Vault A', path: 'Essays/Ann.md', strength: 'exact', here: true };
+const likely = { vault: 'Vault A', path: 'Notes/Bob.md', strength: 'likely', here: true };
+const elsewhere = { vault: 'Vault B', path: 'Eve.md', strength: 'exact', here: false };
+
+test('an earlier item says what its history found, before anything moves', () => {
+	const t = (candidates, folder = false) => earlierText({ name: 'Ann.md', folder, deleted: 5, candidates }, when);
+	assert.deepEqual(t([exact]), { name: 'Ann.md', detail: 'deleted t5', found: 'Matched by its history: Essays/Ann.md.' });
+	assert.equal(t([likely]).found, 'Likely from Notes/Bob.md: its history is similar, not the same.');
+	assert.equal(t([elsewhere]).found, 'Matched by its history: Eve.md in “Vault B”.');
+	assert.equal(t([exact, likely]).found, 'Its history matches 2 places: choose one.');
+	assert.equal(t([]).found, 'No history found: it goes to this vault’s top folder.');
+	assert.equal(t([], true).detail, 'Folder, deleted t5');
+});
+
+test('its buttons: one exact, Restore; likely, the place and the top folder; a tie, each; none, the top folder', () => {
+	const b = (candidates) => earlierChoices({ name: 'x', candidates });
+	assert.deepEqual(b([exact]), [{ label: 'Restore', choice: 0 }]);
+	assert.deepEqual(b([likely]), [{ label: 'Restore to Notes', choice: 0 }, { label: 'Restore to This Vault’s Top Folder', choice: null }]);
+	assert.deepEqual(b([exact, { ...exact, path: 'Y/Ann.md' }]).map((c) => c.label), ['Restore to Essays', 'Restore to Y', 'Restore to This Vault’s Top Folder']);
+	assert.deepEqual(b([]), [{ label: 'Restore to This Vault’s Top Folder', choice: null }]);
+	assert.equal(placeWords(elsewhere), 'the top folder of “Vault B”');
+});
+
+test('an earlier restore says where it went, and the name when it changed', () => {
+	assert.equal(restoredEarlierText({ name: 'Ann.md' }, { rel: 'Essays/Ann.md', here: true }), 'Restored “Ann.md” to Essays.');
+	assert.equal(restoredEarlierText({ name: 'Eve.md' }, { rel: 'Eve.md', here: false, vault: 'Vault B' }), 'Restored “Eve.md” to the top folder of “Vault B”.');
+	assert.equal(restoredEarlierText({ name: 'Gus 2.md' }, { rel: 'Other/Gus.md', here: true }), 'Restored “Gus 2.md” to Other, as “Gus.md”.');
+	assert.equal(restoredEarlierText({ name: 'Cat.md' }, { rel: 'Cat 2.md', here: true }), 'Restored “Cat.md” to the top folder, as “Cat 2.md”.');
 });
 
 const explorer = fs.readFileSync(path.join(root, 'vendor', 'clew', 'renderer', 'components', 'panels', 'clew-file-explorer.js'), 'utf8');

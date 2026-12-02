@@ -180,6 +180,22 @@ final class FSBridge: NSObject, WKScriptMessageHandlerWithReply {
 		case "trashEmpty":
 			performIO(reply) { ["count": try self.vaults.trashEmpty()] }
 
+		// "Deleted before this update" (EarlierTrash.swift): Documents/.Trash.
+		case "earlierList":
+			performIO(reply) { self.vaults.earlierList() }
+
+		case "earlierRestore":
+			guard let id = params["id"] as? String else { throw ClewError.badPayload }
+			let choice = params["choice"] as? Int
+			performIO(reply) { try self.vaults.earlierRestore(id: id, choice: choice) }
+
+		case "earlierPurge":
+			guard let id = params["id"] as? String else { throw ClewError.badPayload }
+			performIO(reply) { try self.vaults.earlierPurge(id: id); return nil }
+
+		case "earlierEmpty":
+			performIO(reply) { ["count": try self.vaults.earlierEmpty()] }
+
 		case "setMtime":
 			guard let rel = params["rel"] as? String, let mtimeMs = params["mtimeMs"] as? Double else {
 				throw ClewError.badPayload

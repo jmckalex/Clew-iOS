@@ -95,7 +95,7 @@ let fakeShareFails = false;
 // (VaultStore.trash throws), and the vault's trash as the sheet sees it
 // (VaultTrash.swift): what the fake native side answers.
 let fakeTrashFails = false;
-let fakeTrash = { entries: [], restored: null, purged: [], emptied: 0 };
+let fakeTrash = { entries: [], restored: null, purged: [], emptied: 0, earlier: [], earlierRestored: null, earlierAsked: [], earlierPurged: [] };
 const fakeBridge = {
 	calls: [],
 	async call(method, params) {
@@ -204,6 +204,27 @@ const fakeBridge = {
 				return null;
 			case 'trashEmpty':
 				return { count: fakeTrash.emptied };
+			case 'earlierList':
+				return fakeTrash.earlier;
+			case 'earlierRestore': {
+				// As VaultStore.earlierRestore: back on disk, the files answered
+				// only when it came back into the open vault.
+				const { rel, here, files } = fakeTrash.earlierRestored;
+				fakeTrash.earlierAsked.push([params.id, params.choice]);
+				if (!here) return { rel, vault: 'Vault B', here: false, matched: true };
+				for (const [fileRel, text] of Object.entries(files)) {
+					fs.mkdirSync(path.dirname(path.join(params.vault, fileRel)), { recursive: true });
+					fs.writeFileSync(path.join(params.vault, fileRel), text);
+				}
+				const answer = {};
+				for (const [fileRel, text] of Object.entries(files)) answer[fileRel] = { text, size: text.length, mtimeMs: 1 };
+				return { rel, vault: path.basename(params.vault), here: true, matched: true, folder: false, files: answer };
+			}
+			case 'earlierPurge':
+				fakeTrash.earlierPurged.push(params.id);
+				return null;
+			case 'earlierEmpty':
+				return { count: 2 };
 			case 'setMtime': {
 				const date = new Date(params.mtimeMs);
 				fs.utimesSync(path.join(params.vault, params.rel), date, date);
@@ -636,6 +657,23 @@ test('"Deleted notes…": the vault\'s trash listed, an item restored into the m
 	assert.equal(await vaultTrash.empty(), 3);
 	for (const rel of ['Essays 2/Ann.md', 'Essays 2/Ann.pdf']) await clew.invoke('clew:fs-trash', { path: rel });
 	await clew.invoke('clew:fs-trash', { path: 'Essays 2' });
+});
+
+test('"Deleted Before This Update": listed, a restore into this vault in the mirror at once, one into another vault left alone; the choice passed; Delete Now and Delete All passed through', async () => {
+	const { earlier } = shimApi.vaultTrash;
+	fakeTrash.earlier = [{ id: 'Ann.md', name: 'Ann.md', folder: false, deleted: 1, candidates: [{ vault: 'v', path: 'Essays/Ann.md', strength: 'exact', matched: 1, here: true }] }];
+	assert.deepEqual(await earlier.list(), fakeTrash.earlier);
+	fakeTrash.earlierRestored = { rel: 'Essays/Ann earlier.md', here: true, files: { 'Essays/Ann earlier.md': 'Ann, recovered\n' } };
+	assert.deepEqual(await earlier.restore('Ann.md', 0), { rel: 'Essays/Ann earlier.md', vault: path.basename(vaultDir), here: true, matched: true });
+	assert.equal(await clew.invoke(CH.NOTE_READ, { path: 'Essays/Ann earlier.md' }), 'Ann, recovered\n', 'in this vault\'s mirror at once');
+	fakeTrash.earlierRestored = { rel: 'Eve.md', here: false };
+	assert.deepEqual(await earlier.restore('Eve.md', null), { rel: 'Eve.md', vault: 'Vault B', here: false, matched: true });
+	assert.equal(JSON.stringify(services.vaults.tree()).includes('"Eve.md"'), false, 'another vault\'s restore: not this vault\'s tree');
+	assert.deepEqual(fakeTrash.earlierAsked, [['Ann.md', 0], ['Eve.md', null]], 'the choice passed, null for the top folder');
+	await earlier.purge('Cat.md');
+	assert.deepEqual(fakeTrash.earlierPurged, ['Cat.md']);
+	assert.equal(await earlier.empty(), 2);
+	await clew.invoke('clew:fs-trash', { path: 'Essays/Ann earlier.md' });
 });
 
 test('"Export notes as PDF (reading view)" (Clew-app 393d482): the sheet\'s three channels answer, through the iPad\'s driver (export-notes.js)', async () => {

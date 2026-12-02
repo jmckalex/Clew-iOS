@@ -206,6 +206,32 @@ do {
 	check(read(root, "Old.md") == nil && read(root, "Week 1/Essays/A.md") == "a", "nothing outside the trash touched")
 }
 
+// A file appearing between restore's look and its move (Clew-boss's gap,
+// 2026-12-02): numbered past, never written over — the move is exclusive
+// (EEXIST); FileManager's own refusal (Cocoa's fileWriteFileExists) would end
+// the restore with an error instead.
+do {
+	let root = vault(["Essays/Ann.md": "old Ann"])
+	let ann = try! VaultTrash.move(rel: "Essays/Ann.md", in: root, at: t0, resolve: resolver(root))
+	var planted = false
+	VaultTrash.beforeRestoreMoveForTesting = { target in
+		guard !planted else { return }
+		planted = true
+		try! "arrived meanwhile".write(to: target, atomically: false, encoding: .utf8)
+	}
+	let got = try? VaultTrash.restore(id: ann, in: root, resolve: resolver(root))
+	VaultTrash.beforeRestoreMoveForTesting = nil
+	check(planted && got == "Essays/Ann 2.md", "a file arriving meanwhile: numbered past: \(String(describing: got))")
+	check(read(root, "Essays/Ann.md") == "arrived meanwhile" && read(root, "Essays/Ann 2.md") == "old Ann", "the arrival untouched")
+	// The move itself: exclusive refuses an existing target with EEXIST.
+	let from = root.appendingPathComponent("From.md"), to = root.appendingPathComponent("To.md")
+	try! "from".write(to: from, atomically: true, encoding: .utf8)
+	try! "to".write(to: to, atomically: true, encoding: .utf8)
+	var code = 0
+	do { try VaultTrash.coordinatedMove(from, to: to, exclusive: true) } catch let e as NSError where e.domain == NSPOSIXErrorDomain { code = e.code } catch {}
+	check(code == Int(EEXIST) && read(root, "To.md") == "to" && read(root, "From.md") == "from", "exclusive: EEXIST, nothing overwritten, nothing moved")
+}
+
 // MARK: - Rule (A): by where the vault is
 
 do {

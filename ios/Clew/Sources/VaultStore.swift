@@ -992,6 +992,14 @@ final class VaultStore {
 	/// entries for what came back, as a vault opening gives them}.
 	func trashRestore(id: String) throws -> [String: Any] {
 		let rel = try VaultTrash.restore(id: id, in: try vaultRoot(), resolve: resolve)
+		var answer: [String: Any] = ["rel": rel]
+		answer.merge(try mirrorEntries(for: rel)) { a, _ in a }
+		return answer
+	}
+
+	/// What a restored item brings into the open vault's mirror: {folder,
+	/// files: rel → {text?, size, mtimeMs}}, text files' mtimes remembered.
+	private func mirrorEntries(for rel: String) throws -> [String: Any] {
 		let url = try resolve(rel)
 		var files: [String: Any] = [:]
 		let record = { (fileRel: String, fileURL: URL, mtimeMs: Double, size: Int) in
@@ -1010,7 +1018,57 @@ final class VaultStore {
 			let values = try? url.resourceValues(forKeys: [.fileSizeKey])
 			record(rel, url, currentMtimeMs(url), values?.fileSize ?? 0)
 		}
-		return ["rel": rel, "folder": folder, "files": files]
+		return ["folder": folder, "files": files]
+	}
+
+	// MARK: - "Deleted before this update" (EarlierTrash.swift)
+
+	/// The vaults history is read from: Clew's Documents vaults, and the
+	/// open one wherever it is.
+	private func historyVaults() -> [URL] {
+		var vaults = EarlierTrash.vaults(in: documentsURL)
+		if let vault = currentVaultPath, !vaults.contains(where: { $0.standardizedFileURL.path == URL(fileURLWithPath: vault).standardizedFileURL.path }) {
+			vaults.append(URL(fileURLWithPath: vault, isDirectory: true))
+		}
+		return vaults
+	}
+
+	private func isOpenVault(_ url: URL) -> Bool {
+		guard let vault = currentVaultPath else { return false }
+		return url.standardizedFileURL.path == URL(fileURLWithPath: vault).standardizedFileURL.path
+	}
+
+	/// What Documents/.Trash holds from before rule (A), each with what the
+	/// vaults' history says (no device path: vaults by name, `here` for the
+	/// open one).
+	func earlierList() -> [[String: Any]] {
+		EarlierTrash.list(documents: documentsURL, vaults: historyVaults()).map { item in
+			var d = item.dictionary
+			d["candidates"] = item.candidates.map { c in c.dictionary.merging(["here": isOpenVault(c.vault)]) { a, _ in a } }
+			return d
+		}
+	}
+
+	/// Item `id` put back at candidate `choice`, or (nil) the open vault's
+	/// top folder: {rel, vault (its name), here, matched, folder?, files?} —
+	/// the mirror's entries only when it came back into the open vault.
+	func earlierRestore(id: String, choice: Int?) throws -> [String: Any] {
+		let restored = try EarlierTrash.restore(name: id, choice: choice, documents: documentsURL,
+			vaults: historyVaults(), openVault: try vaultRoot())
+		let here = isOpenVault(restored.vault)
+		var answer: [String: Any] = ["rel": restored.rel, "vault": restored.vault.lastPathComponent, "here": here, "matched": restored.matched]
+		if here { answer.merge(try mirrorEntries(for: restored.rel)) { a, _ in a } }
+		return answer
+	}
+
+	/// An item of Documents/.Trash for good (asked first).
+	func earlierPurge(id: String) throws {
+		try EarlierTrash.purge(name: id, documents: documentsURL)
+	}
+
+	/// All of Documents/.Trash for good (asked first). How many.
+	func earlierEmpty() throws -> Int {
+		try EarlierTrash.empty(documents: documentsURL)
 	}
 
 	/// Entry `id` deleted for good (asked first, in the sheet).

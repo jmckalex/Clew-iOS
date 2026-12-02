@@ -281,6 +281,7 @@ enum VaultTrash {
 			try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
 			var st = stat()
 			if lstat(target.path, &st) != 0 {
+				beforeRestoreMoveForTesting?(target)
 				do {
 					try coordinatedMove(source, to: target, exclusive: true)
 					break
@@ -363,7 +364,7 @@ enum VaultTrash {
 		return url
 	}
 
-	private static func isRealDirectory(_ url: URL) -> Bool {
+	static func isRealDirectory(_ url: URL) -> Bool {
 		var st = stat()
 		return lstat(url.path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR
 	}
@@ -384,6 +385,11 @@ enum VaultTrash {
 	}
 
 	private struct Record { let path: String; let date: Date? }
+
+	/// For tests: called between a restore's look at its target and its
+	/// move — a file appearing there then must be numbered past, never
+	/// written over (the move is exclusive: EEXIST, not Cocoa's own error).
+	static var beforeRestoreMoveForTesting: ((URL) -> Void)?
 
 	/// For tests: every record write fails (a full or read-only volume).
 	static var failRecordWritesForTesting = false
@@ -426,7 +432,7 @@ enum VaultTrash {
 	/// A coordinated move; `exclusive`: never onto anything (RENAME_EXCL
 	/// where the volume has it, else FileManager's move, which refuses an
 	/// existing destination) — EEXIST when taken.
-	private static func coordinatedMove(_ from: URL, to: URL, exclusive: Bool = false) throws {
+	static func coordinatedMove(_ from: URL, to: URL, exclusive: Bool = false) throws {
 		var coordinationError: NSError?
 		var failure: Error?
 		let coordinator = NSFileCoordinator()

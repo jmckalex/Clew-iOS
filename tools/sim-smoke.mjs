@@ -4,7 +4,7 @@
 //
 //   node tools/sim-smoke.mjs <Clew.app> <scenario.js> [--fixture <dir>]
 //        [--name <vault name>] [--seconds <n>] [--sim <udid>] [--out <dir>]
-//        [--collect <dir>]… [--default <key>=<value>]…
+//        [--collect <dir>]… [--default <key>=<value>]… [--seed <dir>=<path>]…
 //
 // The fixture folder is copied into the app's Documents as the vault (an
 // empty one without --fixture) and opened by path, so it is untrusted, as
@@ -22,6 +22,8 @@
 // before the app goes: what the app made, read on the Mac (pdftotext).
 // --default sets one of the app's defaults (a Debug build's smoke answers,
 // such as ClewSmokeExportDir) for the run, and removes it after.
+// --seed <dir>=<container path> copies a folder into the data container
+// (e.g. `Documents/.Trash`) after the fixture, before the scenario's launches.
 // Writes lines.json (and the shots) into --out. Always ends with the app
 // terminated and uninstalled, its defaults removed and the simulator shut
 // down. Exit status 0 when the scenario finished, 1 otherwise; whether its
@@ -45,6 +47,7 @@ const VAULT_NAME = option('--name', 'Smoke Vault');
 const SECONDS = Number(option('--seconds', '90'));
 const COLLECT = args.flatMap((a, i) => (a === '--collect' ? [args[i + 1]] : []));
 const DEFAULTS = args.flatMap((a, i) => (a === '--default' ? [args[i + 1].split(/=(.*)/s).slice(0, 2)] : []));
+const SEEDS = args.flatMap((a, i) => (a === '--seed' ? [args[i + 1].split(/=(.*)/s).slice(0, 2)] : []));
 const APP = 'org.jmckalex.clew.ios';
 process.env.DEVELOPER_DIR ??= '/Applications/Xcode.app/Contents/Developer';
 fs.mkdirSync(OUT, { recursive: true });
@@ -250,6 +253,9 @@ try {
 	fs.rmSync(vault, { recursive: true, force: true });
 	if (FIXTURE) fs.cpSync(FIXTURE, vault, { recursive: true });
 	else fs.mkdirSync(vault, { recursive: true });
+	// --seed: more of the data container as a scenario needs it (another
+	// vault in Documents, what an older build left in Documents/.Trash).
+	for (const [from, rel] of SEEDS) fs.cpSync(from, path.join(data, rel), { recursive: true });
 	const body = fs.readFileSync(scenarioPath, 'utf8');
 	for (const [key, value] of DEFAULTS) simctl('spawn', SIM, 'defaults', 'write', APP, key, '-string', value);
 	// The first launch switches to the fixture vault; the second runs.

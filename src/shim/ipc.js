@@ -1346,6 +1346,13 @@ export function createClewShim({ workerFactory, assetLoader, iconTableLoader } =
 		restore: (id) => vaults.trashRestore(id),
 		purge: (id) => vaults.trashPurge(id),
 		empty: () => vaults.trashEmpty(),
+		// What Clew's own Documents/.Trash holds from before (EarlierTrash.swift).
+		earlier: {
+			list: () => vaults.earlierList(),
+			restore: (id, choice) => vaults.earlierRestore(id, choice),
+			purge: (id) => vaults.earlierPurge(id),
+			empty: () => vaults.earlierEmpty(),
+		},
 	};
 	return { clew, native, send, vaultSwitch, vaultTrash, ui, conflicts, capture, services: { vaults, indexer, renderService, kvStore, searchService, settings, exportHost } };
 }
