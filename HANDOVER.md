@@ -1,9 +1,9 @@
-# Handover — 2026-12-04 (TestFlight at 9fe9ebe, the owner's iPad answers — narrow Settings, autocorrect at once, Delete into the vault's trash, earlier deletions recovered, Replace; the sync to Clew-app c40bdb7 under way)
+# Handover — 2026-12-04 (TestFlight at 9fe9ebe, the owner's iPad answers; the sync to Clew-app c40bdb7 — folder icons by name, Meta Bind whole in the editor, the proof's ∎, Settings asking the host, jmarkdown main@003f319 — LOCAL, p0–p5, for one push on Clew-boss's word)
 
 Current state for a fresh session, rewritten whole. Durable architecture
 lives in **README.md** and **PORT-PLAN.md**. Each sync's reasoning and
 measurements are in its record: `UPSTREAM-*-PLAN.md`. The latest records
-are `IPAD-ANSWERS-2026-12-PLAN.md` (the owner's iPad answers: Settings in a narrow pane, autocorrect at once, Delete by where the vault is with the vault's own trash, earlier deletions recovered by history, Replace with "Replaced PDFs", 2026-12-02), `UPSTREAM-6341C9E-PLAN.md` (environments in live edit, the engine's own lockfile, spell checking, paragraphs, Joined quotes, Settings as pages, 2026-12-01), `UPSTREAM-C37CE1C-PLAN.md` (TeX's log as bytes, folders start closed, live edit's links, @begin(clew-only), Export notes as PDF, 2026-11-24), `UPSTREAM-CFA279B-PLAN.md` (the file explorer's indentation, guides and icons, mp-tikz-wasm 0.5.1, PDF via LaTeX's failure as the Mac says it, 2026-11-12), `UPSTREAM-A14EC13-PLAN.md` (Obsidian's %% comments, TeX's missing files said, Garamond-Math only with maths, then the demo vault at 3f0f667, 2026-10-22), `UPSTREAM-146107C-PLAN.md` (mp-tikz-wasm 0.5.0 pinned, BUILT_IN_TEX, jmarkdown's `%`, 2026-10-22), `UPSTREAM-0768F36-PLAN.md` (jmarkdown 551485a, the numbered hang, the iPad's Mermaid words, 2026-10-21), `UPSTREAM-LATEX-EXPORT-PLAN.md` (the iPad's LaTeX exports: L1, L2, P2 as built), `UPSTREAM-0E773C3-PLAN.md` (the export pipeline's shared modules, quotes and tabs in lists measured, 2026-10-20), `UPSTREAM-0ADA21D-PLAN.md` (list keys, the Next item button, {{TOC}}, title blocks, quotes in lists, 2026-10-20), `UPSTREAM-F0AEAA4-PLAN.md` (EmbedPDF's cards at 208 px, the colon list's fill, the LaTeX refusal, 2026-10-15), `UPSTREAM-EF5F7F2-PLAN.md` (the index cache's save, tables wrapping at words, PDF #page=N, images within a line, 2026-10-15), `UPSTREAM-F4FEB68-PLAN.md` (tables in live edit, the guard, the PDF height upstream, 2026-10-15), `UPSTREAM-185E950-PLAN.md` (the colon retirement and "Convert this vault", 2026-10-11), `HTML-SHARE.md` (the iPad HTML share, 2026-10-11), `UPSTREAM-F959799-PLAN.md` (the figure engine, Proof this chapter, figures
+are `UPSTREAM-C40BDB7-PLAN.md` (folder icons by name, Meta Bind whole in the editor, the proof's ∎, Settings asking the host what it lacks, jmarkdown main@003f319, a frame hook for the harness, 2026-12-04), `IPAD-ANSWERS-2026-12-PLAN.md` (the owner's iPad answers: Settings in a narrow pane, autocorrect at once, Delete by where the vault is with the vault's own trash, earlier deletions recovered by history, Replace with "Replaced PDFs", 2026-12-02), `UPSTREAM-6341C9E-PLAN.md` (environments in live edit, the engine's own lockfile, spell checking, paragraphs, Joined quotes, Settings as pages, 2026-12-01), `UPSTREAM-C37CE1C-PLAN.md` (TeX's log as bytes, folders start closed, live edit's links, @begin(clew-only), Export notes as PDF, 2026-11-24), `UPSTREAM-CFA279B-PLAN.md` (the file explorer's indentation, guides and icons, mp-tikz-wasm 0.5.1, PDF via LaTeX's failure as the Mac says it, 2026-11-12), `UPSTREAM-A14EC13-PLAN.md` (Obsidian's %% comments, TeX's missing files said, Garamond-Math only with maths, then the demo vault at 3f0f667, 2026-10-22), `UPSTREAM-146107C-PLAN.md` (mp-tikz-wasm 0.5.0 pinned, BUILT_IN_TEX, jmarkdown's `%`, 2026-10-22), `UPSTREAM-0768F36-PLAN.md` (jmarkdown 551485a, the numbered hang, the iPad's Mermaid words, 2026-10-21), `UPSTREAM-LATEX-EXPORT-PLAN.md` (the iPad's LaTeX exports: L1, L2, P2 as built), `UPSTREAM-0E773C3-PLAN.md` (the export pipeline's shared modules, quotes and tabs in lists measured, 2026-10-20), `UPSTREAM-0ADA21D-PLAN.md` (list keys, the Next item button, {{TOC}}, title blocks, quotes in lists, 2026-10-20), `UPSTREAM-F0AEAA4-PLAN.md` (EmbedPDF's cards at 208 px, the colon list's fill, the LaTeX refusal, 2026-10-15), `UPSTREAM-EF5F7F2-PLAN.md` (the index cache's save, tables wrapping at words, PDF #page=N, images within a line, 2026-10-15), `UPSTREAM-F4FEB68-PLAN.md` (tables in live edit, the guard, the PDF height upstream, 2026-10-15), `UPSTREAM-185E950-PLAN.md` (the colon retirement and "Convert this vault", 2026-10-11), `HTML-SHARE.md` (the iPad HTML share, 2026-10-11), `UPSTREAM-F959799-PLAN.md` (the figure engine, Proof this chapter, figures
 in exports measured, 2026-10-10), `UPSTREAM-6B6FBBB-PLAN.md` (PostScript figures, system font families,
 mp-tikz-wasm 0.4.0, 2026-10-10), `UPSTREAM-5ABF52D-PLAN.md` (app secrets,
 book mode phase 2, the book print, 2026-10-10), `UPSTREAM-CBFA692-PLAN.md` (book mode and the demo
@@ -14,8 +14,28 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
 
 ## 1. Where things stand
 
-- **The sync to Clew-app c40bdb7 (2026-12-04, Clew-boss's notice): under
-  way, LOCAL.** The plan and its phases are in UPSTREAM-C40BDB7-PLAN.md.
+- **The sync to Clew-app c40bdb7 (2026-12-04, Clew-boss's notice): LOCAL,
+  every phase sent to Clew-boss; p0–p3 accepted, p4 and p5 with it.** Off
+  origin/main 9fe9ebe, each `[ci skip]`:
+  `sync-c40bdb7-p0-plan` 8b9f5ad → `-p1-widgets` cc5540e → `-p2-icons`
+  e606754 → `-p3-host` ae0ef61 → `-p4-engine` a318ac6 → `-p5-record`.
+  UPSTREAM-C40BDB7-PLAN.md has the range, the measurements and the checks.
+  For ONE TestFlight push, with a build commit (no skip marker), on
+  Clew-boss's word.
+  - The Widgets guide page; live edit and source mode take a Meta Bind
+    widget whole; a Meta Bind widget is not prose to spelling.
+  - A proof's ∎ on its own last line (preview.css, then jmarkdown.css's
+    own rule): 19/19 in the preview and the reading-view PDF.
+  - The file explorer's folders take the icon their name gives (542 SVGs:
+    +0.36 MB zipped, +2.4 MB installed).
+  - Settings asks `window.clew.host` what it lacks, so the iPad items
+    (a)–(d) are upstream's and their build.js patches are gone; the
+    settings dump is word for word the same before and after.
+  - jmarkdown main@003f319 (`Joined quotes` on by default: the iPad
+    already set it).
+  - The harness reaches preview documents: `sim-smoke.mjs --frame-script`
+    over WebHost.swift's DEBUG-only `ClewSmokeFrameJS` (none of it in a
+    Release binary); tools/sim-proof-checks.mjs.
 - **The owner's iPad answers: PUSHED 2026-12-02 as origin/main 9fe9ebe**
   (one TestFlight push on Clew-boss's word; the Xcode Cloud archive,
   check-run 143477849708, succeeded 12:43–12:56Z). Off origin/main f0849c2,
@@ -486,6 +506,13 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
   - the keyboard's autocorrect inside code and maths (before the 0.12.1
     App Store release);
   - Settings in Split View and Slide Over.
+- **Device checks from the c40bdb7 sync** (UPSTREAM-C40BDB7-PLAN.md):
+  - the folder icons under a finger, in both themes;
+  - a Meta Bind widget in live edit;
+  - the ∎ in a reading-view PDF printed on the device;
+  - whether the keyboard's autocorrect changes a Meta Bind widget's
+    words, which are now under `spellcheck="false"` (unmeasured: the
+    simulator's synthetic keys never reach the keyboard).
 - **Push main** (a push to main is a TestFlight build). origin/main is
   841ca1f, pushed 2026-10-21 on the owner's word (the 0e773c3 sync and the
   .tex export; cloud archive OK, check-run 119321826602); then 875e177,
@@ -536,13 +563,10 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
 
 ## 3. Next
 
-- **The sync to Clew-app c40bdb7 is under way** (UPSTREAM-C40BDB7-PLAN.md),
-  from Clew-app `6341c9e`. It retires build.js patches Clew-app has
-  upstreamed (numbered as at f0849c2; IPAD-ANSWERS-2026-12-PLAN.md, end):
-  af9f319 (487–492), f4725a4 (400–401, 407–428 in parts, 471–478; the shim
-  sets `window.clew.host = { touchFirst: true, lacks: ['office', 'shell',
-  'updates', 'pdf-fonts'] }`), 20fdba6 (p2's patches), b2d0ffa (502–512).
-  Still the iPad's: 429–434, 443–449, 457–468.
+- **The next sync runs from Clew-app `c40bdb7`.** jmarkdown's own branch
+  is `main` now (Clew-app's CLAUDE.md, c40bdb7); `at-migration` is retired.
+  The settings view's patches still the iPad's: the LaTeX engine row, the
+  two style hints, the figures row and narrowSettingsPatch.
 - **iPad checks from the cfa279b sync:** the explorer under a finger (a tap,
   a slow drag that scrolls, a long vault), and both themes on the device.
 - **Upstream candidate from the cfa279b sync:** jmarkdown's
@@ -768,7 +792,14 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
     afterwards. A `-ClewSmokeJS` argument is parsed as a property list,
     which eats backslashes; `-string` keeps them, so Clew-app's scenarios
     run nearly verbatim.
-- **Inside preview documents** (cross-origin from the app page):
+- **Inside preview documents, first choice:** `node tools/sim-smoke.mjs
+  <app> <scenario> --frame-script <Clew-app smoke/*-frame.js> --frame-match
+  <text>`, as desktop's `CLEW_SMOKE_FRAME_SCRIPT`/`_MATCH`. After the
+  scenario every `clew-preview:`/`clew-frame:` document whose URL holds the
+  match runs the script (WebHost.swift, Debug builds only) and its lines
+  are logged; tools/sim-proof-checks.mjs is the worked example.
+- **Inside preview documents, the older way** (cross-origin from the app
+  page):
   - Install a temporary preview-surface plugin at
     `<vault>/.clew/plugins/<id>/` (`manifest.json` with `surfaces.preview`)
     and add its id to `vault-settings.json` `plugins`.

@@ -41,7 +41,9 @@ xcrun simctl spawn booted log stream --predicate 'eventMessage CONTAINS "CLEWJS"
   vendored jmarkdown, and the owner's EmbedPDF build). Never edited by
   hand; `npm run sync-upstream` overwrites wholesale. Behavior changes
   are build-time patches in `scripts/build.js`, each an upstream
-  candidate. Pure fs+path modules from upstream's main process (indexer,
+  candidate. Where upstream asks the host instead — `window.clew.host`:
+  `touchFirst`, and `lacks` (the parts Settings leaves out: office, shell,
+  updates, pdf-fonts) — the shim answers (`src/shim/ipc.js`). Pure fs+path modules from upstream's main process (indexer,
   search, kv-store, rename-links, plugins, history) run verbatim over
   the vault mirror.
 - `src/worker/` — the engine Web Worker entry + Node-builtin shims
@@ -60,6 +62,11 @@ xcrun simctl spawn booted log stream --predicate 'eventMessage CONTAINS "CLEWJS"
   them into the webroot. Figures typeset in the preview document.
 - `tools/render-note.mjs` — render any vault note through the worker
   bundle under Node.
+- `tools/sim-*.mjs` — hidden simulator harnesses. `sim-smoke.mjs` installs
+  a build, runs a scenario in the app page (`tools/sim-scenarios/`, or
+  Clew-app's `smoke/` nearly verbatim) and, with `--frame-script`, a
+  Clew-app frame script inside the preview documents (Debug builds only);
+  then uninstalls and shuts the simulator down.
 
 ## Known gaps (tracked in PORT-PLAN.md)
 
