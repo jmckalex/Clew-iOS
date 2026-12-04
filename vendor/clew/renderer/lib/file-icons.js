@@ -11,9 +11,10 @@
 /**
  * @file Which icon the file explorer draws before a name (the owner's ask,
  * 2026-11-12: "icons before the name of the folder or file so as to help make
- * it more clear what the type is"). The icons are Material Icon Theme's, the
- * set the owner's jmacs uses, vendored by scripts/vendor-file-icons.js; the
- * table is its generated file-icons-data.js. Pure — tests/file-icons.test.js.
+ * it more clear what the type is"), a folder's by its name too (2026-12-01).
+ * The icons are Material Icon Theme's, the set the owner's jmacs uses,
+ * vendored by scripts/vendor-file-icons.js; the table is its generated
+ * file-icons-data.js. Pure — tests/file-icons.test.js.
  */
 import { FILE_ICONS } from './file-icons-data.js';
 
@@ -39,9 +40,22 @@ export function fileIconName(name) {
 	return FILE_ICONS.file;
 }
 
-/** A folder's icon: open while its contents are shown. */
-export function folderIconName(open) {
-	return open ? FILE_ICONS.folderOpen : FILE_ICONS.folder;
+/**
+ * The icon for a folder called `name`, open while its contents are shown:
+ * the one Material Icon Theme gives that name (`src`, `test`, `images`, …;
+ * case ignored), its open one the same name and `-open` — as jmacs draws its
+ * tree (the owner's "Folder icons by name", 2026-12-01) — else the plain
+ * folder.
+ *
+ * @param {string} name
+ * @param {boolean} open
+ * @returns {string} an icon name
+ */
+export function folderIconName(name, open) {
+	const lower = String(name ?? '').toLowerCase();
+	const icon = Object.hasOwn(FILE_ICONS.folderNames, lower) ? FILE_ICONS.folderNames[lower] : null;
+	if (!icon) return open ? FILE_ICONS.folderOpen : FILE_ICONS.folder;
+	return open ? `${icon}-open` : icon;
 }
 
 /**

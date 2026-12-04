@@ -25,11 +25,16 @@
 import { LITERAL_DIRECTIVES } from './jmd/jmarkdown-scan.js';
 
 /** Markdown parser nodes whose text is never prose (a link's TEXT is; its
- *  `URL` child is not). */
+ *  `URL` child is not). A Meta Bind widget — `INPUT[inlineSelect(…):status]`,
+ *  `VIEW[{rating}]`, `BUTTON[…]`, one `MetaBind` node (jmd/meta-bind-parser.js)
+ *  — is a field's type, options and property names, as a directive's name is
+ *  (2026-12-02, approved by Clew-boss after 17af136): until then `inlineSelect`
+ *  and every option was underlined and offered to autocorrect. */
 export const NO_SPELL_NODES = new Set([
 	'InlineCode', 'FencedCode', 'CodeBlock', 'URL', 'Autolink', 'FtpAutolink',
 	'HTMLTag', 'HTMLBlock', 'CommentBlock', 'Comment', 'ProcessingInstruction',
 	'ProcessingInstructionBlock', 'LinkReference', 'LinkLabel', 'Entity', 'JmdBlockId',
+	'MetaBind',
 ]);
 
 /** The scanner's faces that ARE prose — /italic/, ==highlight==, a

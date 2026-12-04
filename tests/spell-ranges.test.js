@@ -98,6 +98,19 @@ test('not prose: front matter, code, maths, citations, link targets, tags, embed
 	assert.equal(touched(NOTE, 'textt'), false, 'html textt is prose');
 });
 
+test('a Meta Bind widget is not prose: its type, options and properties go unchecked, the prose around it is', () => {
+	// One `MetaBind` node in the markdown tree (jmd/meta-bind-parser.js), as the
+	// engine takes it whole; until 2026-12-02 every word in it was underlined.
+	const text = 'Prose wrod INPUT[inlinSelect(option(optionn), option(sekond)):statuss] and VIEW[{ratting} * 2] and BUTTON[my_buton] then mispeled.\n';
+	for (const word of ['inlinSelect', 'optionn', 'sekond', 'statuss', 'ratting', 'buton']) {
+		assert.equal(excluded(text, word), true, `${word}, in a widget, is not prose`);
+	}
+	for (const word of ['wrod', 'mispeled']) assert.equal(touched(text, word), false, `${word} is prose`);
+	// What the engine takes as no widget is prose: one glued to a word, one never closed.
+	assert.equal(touched('Glued xINPUT[text statuss] here.\n', 'statuss'), false, 'xINPUT[…] is no widget');
+	assert.equal(touched('Open INPUT[text statuss and on.\n', 'statuss'), false, 'an unclosed one is no widget');
+});
+
 test('sorted, merged, and clipped to a window when asked', () => {
 	const all = rangesOf(NOTE);
 	for (let i = 1; i < all.length; i++) assert.ok(all[i][0] > all[i - 1][1], 'disjoint and in order');

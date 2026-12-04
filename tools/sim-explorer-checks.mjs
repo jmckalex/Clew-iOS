@@ -283,12 +283,13 @@ async function main() {
 	verdict('probe: the measured row height is a real row\'s', r.probeOk === true, `row ${r.rowHeight}px, heights ${JSON.stringify(r.heights)}, icons ${JSON.stringify(r.iconWidths)}px`);
 	verdict('light: page.jinja takes jinja_light.svg on a light page, jinja.svg again on a dark one', r.darkJinja === 'jinja.svg' && r.lightJinja === 'jinja_light.svg' && r.backJinja === 'jinja.svg', `${r.darkJinja} → ${r.lightJinja} → ${r.backJinja}`);
 	// Each row's icon is the one the lookup gives its name: folders open (Many
-	// closed), files by name, the dark page's.
+	// closed) and by their names since Clew-app 03a08c5 (Pictures is
+	// folder-images), files by name, the dark page's.
 	const closed = new Set(['Many']);
 	const wrong = Object.entries(r.kinds ?? {}).filter(([rel, src]) => {
 		const name = rel.split('/').pop();
 		const folder = (r.folders ?? []).includes(rel);
-		const want = (folder ? fileIconUrl(folderIconName(!closed.has(rel)), 'dark') : fileIconUrl(fileIconName(name), 'dark')).split('/').pop();
+		const want = (folder ? fileIconUrl(folderIconName(name, !closed.has(rel)), 'dark') : fileIconUrl(fileIconName(name), 'dark')).split('/').pop();
 		return src !== want;
 	});
 	verdict('kinds: each row\'s icon the one its name gives (folders open, Many closed)', Object.keys(r.kinds ?? {}).length > 20 && wrong.length === 0, JSON.stringify(wrong));

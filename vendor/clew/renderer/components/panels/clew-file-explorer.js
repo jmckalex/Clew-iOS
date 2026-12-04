@@ -249,7 +249,7 @@ class ClewFileExplorer extends ClewElement {
 		// A host that has not copied the icons gets an empty slot, never a
 		// broken image.
 		typeIcon.addEventListener('error', () => { typeIcon.style.visibility = 'hidden'; }, { once: true });
-		typeIcon.src = fileIconUrl(folder ? folderIconName(open) : fileIconName(entry.name), this.#theme);
+		typeIcon.src = fileIconUrl(folder ? folderIconName(entry.name, open) : fileIconName(entry.name), this.#theme);
 		row.append(chevron, typeIcon);
 
 		const name = document.createElement('span');
