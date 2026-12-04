@@ -1,4 +1,4 @@
-# Handover — 2026-12-02 (TestFlight at f0849c2, the 6341c9e sync; the owner's iPad answers — narrow Settings, autocorrect at once, Delete into the vault's trash, earlier deletions recovered, Replace — local)
+# Handover — 2026-12-04 (TestFlight at 9fe9ebe, the owner's iPad answers — narrow Settings, autocorrect at once, Delete into the vault's trash, earlier deletions recovered, Replace; the sync to Clew-app c40bdb7 under way)
 
 Current state for a fresh session, rewritten whole. Durable architecture
 lives in **README.md** and **PORT-PLAN.md**. Each sync's reasoning and
@@ -14,11 +14,15 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
 
 ## 1. Where things stand
 
-- **The owner's iPad answers, for ONE TestFlight push (LOCAL, `[ci skip]`,
-  off origin/main f0849c2), each phase verified by Clew-boss:**
+- **The sync to Clew-app c40bdb7 (2026-12-04, Clew-boss's notice): under
+  way, LOCAL.** The plan and its phases are in UPSTREAM-C40BDB7-PLAN.md.
+- **The owner's iPad answers: PUSHED 2026-12-02 as origin/main 9fe9ebe**
+  (one TestFlight push on Clew-boss's word; the Xcode Cloud archive,
+  check-run 143477849708, succeeded 12:43–12:56Z). Off origin/main f0849c2,
+  each phase verified by Clew-boss:
   `ipad-answers-p1-settings` 0ee2c53 → `-p2-autocorrect` 8757498 →
   `-p4-trash` e7c1fce → `-p5-earlier` 989e045 → `-p5b-fixes` 2c18fed →
-  `-p3-replace` ab37572 → `-p6-record` (this record).
+  `-p3-replace` ab37572 → `-p6-record` b9a5a2f.
   IPAD-ANSWERS-2026-12-PLAN.md has the answers, the measurements and the
   checks.
   - Settings below 600 px of its own width: the list of pages with search,
@@ -43,10 +47,11 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
   - Simulator harnesses, new: sim-trash-checks.mjs (12),
     sim-earlier-checks.mjs (9), sim-replace-checks.mjs (9);
     sim-settings-checks.mjs now 22; sim-smoke.mjs gains `--seed`.
-  - A push needs Clew-boss's check of the tip, then a build commit (no
-    skip marker), on Clew-boss's word.
-- **On TestFlight: origin/main f0849c2** (the 6341c9e sync, pushed
-  2026-12-01 on Clew-boss's word; check-run 142714555769 OK).
+  - Clew-boss checked the tip; the build commit 9fe9ebe (no skip marker)
+    went to main on its word.
+- **On TestFlight: origin/main 9fe9ebe** (the iPad answers, above, pushed
+  2026-12-02). Before it, f0849c2 (the 6341c9e sync, pushed 2026-12-01;
+  check-run 142714555769 OK).
 - **The sync to Clew-app 6341c9e (PUSHED in f0849c2):**
   `sync-6341c9e-p1-engine` d538a13
   → `-p2-engine-deps` bd53c5e → `-p3-reading` 740bcda → `-p4-settings`
@@ -531,8 +536,8 @@ vault's update, 2026-10-06), `UPSTREAM-77B0BEA-PLAN.md` (the sample apps, 2026-1
 
 ## 3. Next
 
-- **The next sync's range starts at Clew-app `6341c9e`,** after the
-  iPad-answers chain lands. It retires build.js patches Clew-app has
+- **The sync to Clew-app c40bdb7 is under way** (UPSTREAM-C40BDB7-PLAN.md),
+  from Clew-app `6341c9e`. It retires build.js patches Clew-app has
   upstreamed (numbered as at f0849c2; IPAD-ANSWERS-2026-12-PLAN.md, end):
   af9f319 (487–492), f4725a4 (400–401, 407–428 in parts, 471–478; the shim
   sets `window.clew.host = { touchFirst: true, lacks: ['office', 'shell',
