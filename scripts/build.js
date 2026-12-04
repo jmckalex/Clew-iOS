@@ -74,61 +74,6 @@ export function narrowSettingsPatch(src) {
 	return src;
 }
 
-// Autocorrect's attribute follows its setting AT ONCE (the owner's Q2 answer,
-// "(A) Show it, off", 2026-12-01; Clew-boss: Clew-app builds this upstream to
-// exactly this shape, its queued item (c), and the next sync drops the
-// patch). Upstream's autocorrect.js gives `autocorrect="on"` through a
-// function source, read only at the editor's next update, so turning the
-// setting on or off changed nothing until something else did (measured:
-// on=off, on-after-update=on). As spellcheck.js does for its own setting:
-// autocorrect() takes `subscribe`; its plugin dispatches a no-op effect when
-// enabled(state) flips, so the attributes are read again; noteAutocorrect
-// subscribes to the settings store. Exported for tests/autocorrect-subscribe.test.js.
-export function autocorrectSubscribePatch(src) {
-	src = patched('autocorrect.js', src,
-		"import { Transaction, Prec } from '@codemirror/state';\n",
-		"import { Transaction, Prec, StateEffect } from '@codemirror/state';\n");
-	src = patched('autocorrect.js', src,
-		"const reverted = new Set();\n",
-		"const reverted = new Set();\n"
-		+ "/** The setting changed: re-read it. */\n"
-		+ "const refresh = StateEffect.define();\n");
-	src = patched('autocorrect.js', src,
-		"export function autocorrect({ enabled, spelling = () => globalThis.window?.clew?.spelling }) {\n",
-		"export function autocorrect({ enabled, spelling = () => globalThis.window?.clew?.spelling, subscribe }) {\n");
-	src = patched('autocorrect.js', src,
-		"\t\t\tthis.recent = [];\n\t\t}\n",
-		"\t\t\tthis.recent = [];\n"
-		+ "\t\t\t// The attribute below is a function source, read on every update,\n"
-		+ "\t\t\t// so a flip applies at the next one — this makes one when the\n"
-		+ "\t\t\t// setting changes.\n"
-		+ "\t\t\tthis.was = enabled(view.state);\n"
-		+ "\t\t\tthis.off = subscribe?.(() => {\n"
-		+ "\t\t\t\tconst now = enabled(this.view.state);\n"
-		+ "\t\t\t\tif (now !== this.was) { this.was = now; this.view.dispatch({ effects: refresh.of(null) }); }\n"
-		+ "\t\t\t});\n"
-		+ "\t\t}\n");
-	src = patched('autocorrect.js', src,
-		"\t\tupdate(u) {\n\t\t\tconst ours = ",
-		"\t\tupdate(u) {\n\t\t\tthis.was = enabled(u.state);\n\t\t\tconst ours = ");
-	src = patched('autocorrect.js', src,
-		"\t\t\tview.dispatch(correctionSpec({ from: last.from, to: last.to, insert: last.original }, REVERT_EVENT));\n"
-		+ "\t\t\treturn true;\n\t\t}\n\t});\n",
-		"\t\t\tview.dispatch(correctionSpec({ from: last.from, to: last.to, insert: last.original }, REVERT_EVENT));\n"
-		+ "\t\t\treturn true;\n\t\t}\n\n"
-		+ "\t\tdestroy() { this.off?.(); }\n\t});\n");
-	return src;
-}
-
-/** noteAutocorrect hears the settings store (autocorrectSubscribePatch). */
-export function noteAutocorrectSubscribePatch(src) {
-	return patched('spellcheck.js', src,
-		"\tenabled: (state) => settingsStore.get('autocorrect') === true && settingsStore.get('spellcheck') !== false\n"
-		+ "\t\t&& state.doc.length <= SPELL_MAX_DOC,\n});\n",
-		"\tenabled: (state) => settingsStore.get('autocorrect') === true && settingsStore.get('spellcheck') !== false\n"
-		+ "\t\t&& state.doc.length <= SPELL_MAX_DOC,\n"
-		+ "\tsubscribe: (fn) => settingsStore.on('settings-changed', fn),\n});\n");
-}
 
 // "Deleted notes…" in the file explorer's menu on its empty space (the
 // owner's answer "iPad trash folder", 2026-12-01), and "Restore PDFs…" on a
@@ -512,49 +457,20 @@ const rendererPatches = {
 				+ "\t\twebview.addEventListener('error', () => webview.dispatchEvent(new Event('did-fail-load')));"),
 			loader: 'js',
 		}));
-		// Two settings sections offer downloads with nothing behind them on
-		// iOS: "PDF viewer" (a 139 MB CJK fallback-font pack) and "Office
-		// documents" (the LibreOffice-in-wasm engine). The channels answer
-		// "not available" (src/shim/ipc.js) and each would dead-end at a
-		// button that never finishes. Drop both sections rather than ship a
-		// control that lies. A native URLSession font downloader is a
-		// possible later feature; the office engine is the owner's call.
-		// Likewise the "LaTeX engine (PDF via LaTeX export)" row and its hint
-		// (Clew-app 0b4b7a4): the iPad has one TeX, built in (mp-tikz-wasm),
-		// which picks pdfLaTeX or LuaLaTeX from the document itself
-		// (typeset.js#chooseLatexEngine), so there is no engine to choose.
-		// And the Updates section (below).
+		// Settings asks the host what it lacks (Clew-app f4725a4: the shim's
+		// window.clew.host.lacks, src/shim/ipc.js), so the Office documents
+		// and Shell pages, the Updates group and the PDF viewer's CJK fonts
+		// are upstream's to leave out, with the intros that named them; the
+		// spelling and autocorrect hints are the host's too (af9f319,
+		// b2d0ffa: lib/spell-hint.js reads touchFirst). These patched them
+		// until 2026-12-04. What stays the iPad's: the "LaTeX engine (PDF via
+		// LaTeX export)" row and its hint (Clew-app 0b4b7a4) — the iPad has
+		// one TeX, built in (mp-tikz-wasm), which picks pdfLaTeX or LuaLaTeX
+		// from the document itself (typeset.js#chooseLatexEngine), so there
+		// is no engine to choose — the style's hint and the figures row
+		// (below), and the narrow layout.
 		builder.onLoad({ filter: /vendor\/clew\/renderer\/components\/views\/clew-settings-view\.js$/ }, (args) => {
 			let src = fs.readFileSync(args.path, 'utf8');
-			src = patched('clew-settings-view.js', src,
-				"\t\t\tthis.#group('PDF viewer', [...this.#cjkFontRow()]),\n", '');
-			// The Settings pages (Clew-app 56b13f5) the iPad has nothing for: Office
-			// documents (no LibreOffice; Quick Look stands in) and Shell (no PTY,
-			// the panel is stubbed). Their rows are never built. Upstream
-			// candidate (UPSTREAM-6341C9E-PLAN.md): the view asks the host which
-			// it has, and these patches go.
-			src = patched('clew-settings-view.js', src,
-				"\t\tconst office = [this.#group(null, [...this.#officeEngineRow()])];\n", '');
-			src = patched('clew-settings-view.js', src,
-				"\t\t\t{ id: 'office', label: 'Office documents', intro: 'Word, Excel and PowerPoint documents, opened and edited in Clew.', sections: office },\n", '');
-			src = patched('clew-settings-view.js', src,
-				"\t\tconst shell = [this.#group(null, [\n"
-				+ "\t\t\tthis.#textRow('Shell panel font', 'shellFont', 'e.g. MesloLGS NF — blank for the default'),\n"
-				+ "\t\t\tthis.#hint('A monospace family for the shell panel — your terminal\\'s, say. Blank uses '\n"
-				+ "\t\t\t\t+ 'Clew\\'s monospace font. Prompt symbols (Powerline and Nerd Font glyphs) come from '\n"
-				+ "\t\t\t\t+ 'the common Nerd Font and Powerline families, tried after the monospace face when '\n"
-				+ "\t\t\t\t+ 'installed; name any other such font here.'),\n"
-				+ "\t\t])];\n", '');
-			src = patched('clew-settings-view.js', src,
-				"\t\t\t{ id: 'shell', label: 'Shell', intro: `The shell panel (${isMac ? '⌃`' : 'Ctrl+`'}).`, sections: shell },\n", '');
-			// Two pages' intros name what the iPad leaves out (the update check,
-			// the PDF viewer's CJK fonts).
-			src = patched('clew-settings-view.js', src,
-				"intro: 'How Clew looks and opens things, and whether it looks for updates.'",
-				"intro: 'How Clew looks and opens things.'");
-			src = patched('clew-settings-view.js', src,
-				"intro: 'Exports to HTML, LaTeX and PDF, the TeX they use, and the PDF viewer.'",
-				"intro: 'Exports to HTML, LaTeX and PDF, and the TeX they use.'");
 			src = patched('clew-settings-view.js', src,
 				"\t\t\t\tthis.#selectRow(LATEX_ENGINE_SETTING.label, 'latexEngine',\n"
 				+ "\t\t\t\t\t[['auto', 'Automatic'], ['pdflatex', 'pdfLaTeX'], ['lualatex', 'LuaLaTeX'], ['xelatex', 'XeLaTeX']]),\n"
@@ -594,64 +510,10 @@ const rendererPatches = {
 				+ "\t\t\t\t\t+ 'TeX, and there is no PDF via LaTeX — it would run your TeX installation over the '\n"
 				+ "\t\t\t\t\t+ 'vault\\'s own TeX; the reading-view PDF needs no TeX.'),\n",
 				'');
-			// The daily update check (Clew-app 036befe) asks clew-app.com for
-			// a newer desktop build; the iPad's updates are the App Store's
-			// (UPDATE_CHECK answers 'off'), so the section goes.
-			src = patched('clew-settings-view.js', src,
-				"\t\t\tthis.#group('Updates', [\n"
-				+ "\t\t\t\tthis.#selectRow('Check for updates once a day', 'updateCheck', [['on', 'On'], ['off', 'Off']]),\n"
-				+ "\t\t\t\tthis.#hint('Clew asks clew-app.com whether a newer version exists and, if so, says so, '\n"
-				+ "\t\t\t\t\t+ 'with a link to download it. Nothing is sent but the request itself, and nothing '\n"
-				+ "\t\t\t\t\t+ 'is installed for you. Help → Check for Updates… asks at any time.'),\n"
-				+ "\t\t\t]),\n",
-				'');
-			// Spell checking (Clew-app 9bcd744): the checker is the system's, as
-			// WKWebView draws it, but an iPad's web view says its platform is
-			// "MacIntel", so the hint would name macOS's System Settings and
-			// its right-click menu. Said for the iPad instead — only what the
-			// simulator shows (the editor's non-prose spans); how a marked
-			// word's suggestions are reached is a device's to show first.
-			// Upstream candidate (UPSTREAM-6341C9E-PLAN.md): the hint reads
-			// renderer/lib/host.js#touchFirst, and this patch goes.
-			src = patched('clew-settings-view.js', src,
-				"\t\t\t? 'macOS’s own spell checker, in the languages chosen in System Settings → Keyboard → Text Input. '\n"
-				+ "\t\t\t\t+ 'Right-click a marked word for suggestions or Learn Spelling. Code, maths, citations, link targets, '\n"
-				+ "\t\t\t\t+ 'directives and the front matter are not checked.'\n",
-				"\t\t\t? 'iPadOS’s own spell checker, in the languages of your keyboards. Code, maths, citations, link targets, '\n"
-				+ "\t\t\t\t+ 'directives and the front matter are not checked.'\n");
-			// Autocorrect (Clew-app ad09075, 477a306) on the iPad is the
-			// KEYBOARD's: with no checker to ask (window.clew.spelling is the
-			// Mac's preload), autocorrect.js sets autocorrect="on" on the editor,
-			// where CodeMirror's own is "off" — so the row is a real switch here,
-			// off by default. Its hint says what the keyboard does, not the Mac's
-			// corrector: the keyboard's traits are the whole editor's, so the
-			// per-word ranges that keep the Mac's out of code and maths cannot
-			// reach it (expected; a device's to confirm). Shown or hidden on the
-			// iPad is the owner's question (Q2, UPSTREAM-6341C9E-PLAN.md).
-			src = patched('clew-settings-view.js', src,
-				"\t\tconst autoHint = this.#hint('As a word is finished — by the space or Enter after it, past any punctuation — '\n"
-				+ "\t\t\t+ 'a near miss the spell checker marks (one letter wrong, missing or extra, or two swapped) becomes its '\n"
-				+ "\t\t\t+ 'first suggestion. Never in code, maths, citations, links, file names or paths, nor a capitalised word '\n"
-				+ "\t\t\t+ 'except at a sentence’s start. '\n"
-				+ "\t\t\t+ `${mod ? '⌘' : 'Ctrl+'}Z undoes a correction; Backspace straight after one puts back what you typed, `\n"
-				+ "\t\t\t+ `and that word is left alone for the rest of the session (${mod ? 'Learn Spelling' : 'Add to Dictionary'}, `\n"
-				+ "\t\t\t+ 'on its right-click menu, keeps it for good). Needs Check spelling.');\n",
-				"\t\tconst autoHint = this.#hint('Lets the keyboard correct a word as you finish it, as it does elsewhere on '\n"
-				+ "\t\t\t+ 'the iPad (with Auto-Correction on in Settings → General → Keyboard). The keyboard may correct inside '\n"
-				+ "\t\t\t+ 'code and maths too. Off, what you type in a note stays as typed. Needs Check spelling.');\n");
 			// The narrow layout's calls (narrowSettingsPatch, above).
 			src = narrowSettingsPatch(src);
 			return { contents: src, loader: 'js' };
 		});
-		// Autocorrect's attribute at once (autocorrectSubscribePatch, above).
-		builder.onLoad({ filter: /vendor\/clew\/renderer\/editor\/autocorrect\.js$/ }, (args) => ({
-			contents: autocorrectSubscribePatch(fs.readFileSync(args.path, 'utf8')),
-			loader: 'js',
-		}));
-		builder.onLoad({ filter: /vendor\/clew\/renderer\/editor\/spellcheck\.js$/ }, (args) => ({
-			contents: noteAutocorrectSubscribePatch(fs.readFileSync(args.path, 'utf8')),
-			loader: 'js',
-		}));
 		// An office document's tab: upstream offers the LibreOffice download
 		// (and, with a desktop LibreOffice, a PDF preview); iOS has neither,
 		// and the download button would spin forever on an engine that never

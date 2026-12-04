@@ -87,8 +87,8 @@ const attr = () => editorPool.get(tab.id).view.contentDOM.getAttribute('autocorr
 // update (any transaction — a tap's selection is one). autocorrect.js's
 // attribute is a function source, read on every update; upstream made no
 // update when `autocorrect` itself changed, so the attribute lagged
-// (on=off, on-after-update=on). The iPad's patch (scripts/build.js
-// #autocorrectSubscribePatch, Clew-app's item (c)) subscribes, as
+// (on=off, on-after-update=on). Upstream's SettingWatch (Clew-app 20fdba6,
+// item (c); the iPad's build patch until 2026-12-04) hears the setting, as
 // spellcheck.js does: at once.
 const update = async () => { const v = editorPool.get(tab.id).view; v.dispatch({ selection: v.state.selection }); await sleep(300); return attr(); };
 const a0 = attr();

@@ -24,9 +24,11 @@
 //     puts back what was typed, and the word is not corrected again this
 //     session; nor is a word whose correction ⌘Z undid.
 //   - A host with no checker to ask (Clew-iOS) gets `autocorrect="on"`
-//     instead, and its keyboard corrects as it does everywhere else.
+//     instead, and its keyboard corrects as it does everywhere else — on or
+//     off the moment the setting changes (SettingWatch), not at the editor's
+//     next update.
 import { EditorView, ViewPlugin, keymap } from '@codemirror/view';
-import { Transaction, Prec } from '@codemirror/state';
+import { Transaction, Prec, StateEffect } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { isolateHistory } from '@codemirror/commands';
 import { scanFor } from './jmd/scan-cache.js';
@@ -117,13 +119,46 @@ export function correctionSpec(fix, event = CORRECTION_EVENT) {
 	};
 }
 
+/** The setting changed: the content attributes are read again (a no-op
+ *  otherwise — CodeMirror reads a function source on every update). */
+export const AUTOCORRECT_REFRESH = StateEffect.define();
+
+/**
+ * A host with no checker to ask is told through the `autocorrect` attribute,
+ * which CodeMirror reads at an update: until 2026-12-02 a flip of the setting
+ * reached the iPad's keyboard only at the next keystroke. This hears the
+ * setting (`subscribe`, as spellcheck.js does) and, where the attribute
+ * depends on it — no checker, `!spelling()` — dispatches AUTOCORRECT_REFRESH
+ * the moment `enabled` flips. A host with a checker (the Mac) never gets the
+ * attribute, so nothing is dispatched there. Clew-iOS's shape (iPad item (c)).
+ */
+export class SettingWatch {
+	constructor(view, { enabled, spelling, subscribe }) {
+		this.view = view;
+		this.enabled = enabled;
+		this.was = enabled(view.state);
+		this.off = subscribe?.(() => {
+			const now = enabled(this.view.state);
+			if (now === this.was) return;
+			this.was = now;
+			if (!spelling()) this.view.dispatch({ effects: AUTOCORRECT_REFRESH.of(null) });
+		});
+	}
+
+	update(u) { this.was = this.enabled(u.state); }
+
+	destroy() { this.off?.(); }
+}
+
 /**
  * @param {{ enabled: (state: import('@codemirror/state').EditorState) => boolean,
- *   spelling?: () => ({ misspelled: Function, suggestions: Function }|null|undefined) }} options -
- *   whether to correct (read on every update), and the host's checker
+ *   spelling?: () => ({ misspelled: Function, suggestions: Function }|null|undefined),
+ *   subscribe?: (fn: () => void) => (() => void) }} options -
+ *   whether to correct (read on every update), the host's checker, and how
+ *   to hear the setting change
  * @returns {import('@codemirror/state').Extension}
  */
-export function autocorrect({ enabled, spelling = () => globalThis.window?.clew?.spelling }) {
+export function autocorrect({ enabled, spelling = () => globalThis.window?.clew?.spelling, subscribe }) {
 	const plugin = ViewPlugin.fromClass(class {
 		constructor(view) {
 			this.view = view;
@@ -192,6 +227,7 @@ export function autocorrect({ enabled, spelling = () => globalThis.window?.clew?
 	});
 	return [
 		plugin,
+		ViewPlugin.define((view) => new SettingWatch(view, { enabled, spelling, subscribe })),
 		Prec.highest(keymap.of([{ key: 'Backspace', run: (view) => view.plugin(plugin)?.revert() ?? false }])),
 		// A host whose keyboard corrects (the iPad's) is asked to.
 		EditorView.contentAttributes.of((view) => (enabled(view.state) && !spelling() ? { autocorrect: 'on' } : null)),

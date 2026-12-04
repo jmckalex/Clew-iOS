@@ -103,4 +103,5 @@ export const noteSpellcheck = () => spellcheck({
 export const noteAutocorrect = () => autocorrect({
 	enabled: (state) => settingsStore.get('autocorrect') === true && settingsStore.get('spellcheck') !== false
 		&& state.doc.length <= SPELL_MAX_DOC,
+	subscribe: (fn) => settingsStore.on('settings-changed', fn),
 });

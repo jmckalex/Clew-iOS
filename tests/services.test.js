@@ -1358,20 +1358,29 @@ test('the iOS settings defaults carry every key upstream defines, with the plan\
 	assert.equal(all.slashCommands, true);
 });
 
-test('window.clew says the host is touch-first, as the renderer reads it (the toolbar\'s Next item)', async () => {
-	assert.equal(clew.host?.touchFirst, true);
-	assert.ok(Object.isFrozen(clew.host), 'nothing in the page can turn it off');
-	// Upstream's own reader (renderer/lib/host.js, Clew-app 7eae0d0), over
-	// the shim's object as install-shim.js installs it.
-	const { touchFirst } = await import(path.join(root, 'vendor/clew/renderer/lib/host.js'));
+/** `fn` given upstream's renderer/lib/host.js, with `window.clew` the shim's
+ *  own object as install-shim.js installs it. */
+async function asHost(fn) {
+	const host = await import(path.join(root, 'vendor/clew/renderer/lib/host.js'));
 	const had = Object.getOwnPropertyDescriptor(globalThis, 'window');
 	globalThis.window = { clew };
 	try {
-		assert.equal(touchFirst(), true);
+		return fn(host);
 	} finally {
 		if (had) Object.defineProperty(globalThis, 'window', had);
 		else delete globalThis.window;
 	}
+}
+
+test('window.clew says the host is touch-first and what it lacks, as the renderer reads it (the toolbar\'s Next item; Settings\' pages, Clew-app f4725a4)', async () => {
+	assert.equal(clew.host?.touchFirst, true);
+	assert.ok(Object.isFrozen(clew.host), 'nothing in the page can turn it off');
+	assert.ok(Object.isFrozen(clew.host.lacks), 'nor give the iPad a part it has not');
+	// Upstream's own readers (renderer/lib/host.js, Clew-app 7eae0d0 and
+	// f4725a4), over the shim's object as install-shim.js installs it.
+	const { first, lacks } = await asHost(({ touchFirst, hostLacks, HOST_PARTS }) => ({ first: touchFirst(), lacks: HOST_PARTS.filter(hostLacks) }));
+	assert.equal(first, true);
+	assert.deepEqual(lacks, ['office', 'shell', 'updates', 'pdf-fonts'], 'every part upstream names: no LibreOffice, terminal, update check or CJK fonts');
 });
 
 // ---- live-edit block frames (plan §2.2): keys, sidecars, eviction ----------
@@ -2214,23 +2223,43 @@ test('spell checking on the iPad: upstream\'s new settings and their defaults, a
 	assert.equal(all.linkPreview, 'off', 'previews still off on a touch screen');
 	assert.deepEqual(await clew.invoke('clew:spell-info'), { chooseLanguages: false, platform: 'ios', available: [], languages: [], unknown: [], fromSystem: true });
 	// Settings → Spelling says it in iPad words: an iPad's web view gives its
-	// platform as "MacIntel", so upstream's hint would name macOS (scripts/build.js).
-	const bundle = fs.readFileSync(path.join(root, 'dist', 'webroot', 'bundle.js'), 'utf8');
-	assert.ok(bundle.includes('iPadOS\\u2019s own spell checker, in the languages of your keyboards'), 'the iPad\'s hint');
-	assert.ok(!bundle.includes('System Settings \\u2192 Keyboard \\u2192 Text Input'), 'not the Mac\'s');
+	// platform as "MacIntel", so the hint is chosen by the HOST (Clew-app
+	// af9f319, lib/spell-hint.js), from the shim's window.clew.host — no
+	// longer a build patch. Upstream's own reader over the shim's object.
+	const { spellHint } = await import(path.join(root, 'vendor/clew/renderer/lib/spell-hint.js'));
+	const hint = await asHost(({ touchFirst }) => spellHint({ touchFirst: touchFirst(), mac: true }));
+	assert.equal(hint, 'iPadOS\u2019s own spell checker, in the languages of your keyboards. Code, maths, citations, link targets, '
+		+ 'directives and the front matter are not checked.', 'the iPad\'s hint, word for word as the build patched it until 2026-12-04');
+	assert.ok(!hint.includes('System Settings'), 'not the Mac\'s');
 });
 
-test('Settings as pages on the iPad (Clew-app 56b13f5): no Office documents or Shell page, no update check, no LaTeX engine, TikZ or PDF viewer rows; the intros and the autocorrect hint said for the iPad (scripts/build.js)', async () => {
+test('Settings as pages on the iPad (Clew-app 56b13f5, f4725a4, b2d0ffa): the host says what it lacks, so no Office documents or Shell page, no update check or PDF viewer group, the intros and the autocorrect hint said for the iPad; no LaTeX engine or TikZ rows (scripts/build.js)', async () => {
 	const all = await clew.invoke('clew:settings-get');
 	assert.equal(all.autocorrect, false, 'autocorrect off, upstream\'s default: the editor keeps autocorrect="off"');
+	// The pages as upstream's settings-pages.js gives them to THIS host: its
+	// lacks read by lib/host.js#hostLacks over the shim's own object, as
+	// clew-settings-view.js reads them.
+	const { settingsPages } = await import(path.join(root, 'vendor/clew/renderer/components/views/settings-pages.js'));
+	const { autocorrectHint } = await import(path.join(root, 'vendor/clew/renderer/lib/spell-hint.js'));
+	const { pages, hint } = await asHost(({ hostLacks, HOST_PARTS, touchFirst }) => ({
+		pages: settingsPages({ lacks: HOST_PARTS.filter(hostLacks), mac: true, device: 'this iPad', vaultName: 'Notes' }),
+		hint: autocorrectHint({ touchFirst: touchFirst(), mac: true }),
+	}));
+	assert.deepEqual(pages.map((p) => p.id), ['general', 'editor', 'live-edit', 'reading', 'export', 'files', 'callouts', 'hotkeys', 'vault', 'trusted-vaults'],
+		'ten pages: no Office documents, no Shell');
+	assert.equal(pages.find((p) => p.id === 'general').intro, 'How Clew looks and opens things.', 'General\'s intro: no update check');
+	assert.equal(pages.find((p) => p.id === 'export').intro, 'Exports to HTML, LaTeX and PDF, and the TeX they use.', 'Export & PDF\'s intro: no PDF viewer');
+	assert.equal(hint, 'Lets the keyboard correct a word as you finish it, as it does elsewhere on the iPad (with Auto-Correction on '
+		+ 'in Settings \u2192 General \u2192 Keyboard). The keyboard may correct inside code and maths too. Off, what you type in a note '
+		+ 'stays as typed. Needs Check spelling.', 'the autocorrect hint: the keyboard\'s, word for word as the build patched it until 2026-12-04');
+	// What the build still takes out (scripts/build.js): rows the iPad has no
+	// engine for, which no host part names.
 	const bundle = fs.readFileSync(path.join(root, 'dist', 'webroot', 'bundle.js'), 'utf8');
-	for (const gone of ['id:"office"', 'id:"shell"', 'Shell panel font', 'Check for updates once a day', 'whether it looks for updates',
-		'and the PDF viewer.', 'TikZ and MetaPost figures in exports', 'undoes a correction']) {
+	for (const gone of ['TikZ and MetaPost figures in exports', 'Automatic reads the exported document']) {
 		assert.ok(!bundle.includes(gone), `not on the iPad: ${gone}`);
 	}
-	assert.ok(bundle.includes('intro:"How Clew looks and opens things."'), 'General\'s intro');
-	assert.ok(bundle.includes('intro:"Exports to HTML, LaTeX and PDF, and the TeX they use."'), 'Export & PDF\'s intro');
-	assert.ok(bundle.includes('Lets the keyboard correct a word as you finish it'), 'the autocorrect hint: the keyboard\'s');
-	assert.ok(bundle.includes('The keyboard may correct inside '), 'and its caveat, in plain words');
-	assert.ok(bundle.includes('id:"trusted-vaults"') && bundle.includes('id:"hotkeys"'), 'the pages the iPad has stay');
+	// And the bundle asks the host: the view's call into settings-pages.js
+	// with the parts it lacks (minified names aside, the list of parts is
+	// there to be filtered).
+	assert.ok(bundle.includes('"office","shell","updates","pdf-fonts"'), 'HOST_PARTS in the bundle');
 });

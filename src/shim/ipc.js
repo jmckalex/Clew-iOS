@@ -1259,9 +1259,15 @@ export function createClewShim({ workerFactory, assetLoader, iconTableLoader } =
 	const clew = {
 		// What this host is (renderer lib/host.js, Clew-app 7eae0d0): touch
 		// first, so the toolbar offers Next item, ⌘Enter's command, which the
-		// on-screen keyboard cannot type. Set here, before the renderer starts
+		// on-screen keyboard cannot type, and Settings' spelling and
+		// autocorrect hints are the iPad's (lib/spell-hint.js, Clew-app
+		// af9f319, b2d0ffa). What it lacks (lib/host.js#hostLacks, f4725a4):
+		// LibreOffice (Quick Look stands in), a terminal (the shell panel is
+		// stubbed), Clew's own update check (the App Store's) and the PDF
+		// viewer's CJK font download — Settings draws no page, group or words
+		// for them (settings-pages.js). Set here, before the renderer starts
 		// (install-shim.js); upstream reads `touchFirst === true` alone.
-		host: Object.freeze({ touchFirst: true }),
+		host: Object.freeze({ touchFirst: true, lacks: Object.freeze(['office', 'shell', 'updates', 'pdf-fonts']) }),
 		invoke(channel, payload) {
 			const handler = handlers[channel];
 			if (!handler) return Promise.reject(new Error(`Unknown channel: ${channel}`));

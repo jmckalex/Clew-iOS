@@ -49,9 +49,10 @@ verdict('spelling: the two switches, the iPad\'s hints, no languages row',
 verdict('search: "spell" finds the Editor page\'s two rows', line('search spell').startsWith('search spell counts=["editor:2"] rows=["Check spelling","Correct spelling automatically"]'), line('search spell'));
 verdict('search: "zzqx" finds nothing, every page dimmed', line('search zzqx') === `search zzqx counts=[] none="No setting matches. Try fewer or shorter words." dim=${PAGES.length}`, line('search zzqx'));
 verdict('request: openSettings(\'trusted-vaults\') shows that page', line('request') === 'request active=trusted-vaults', line('request'));
-// The attribute follows the setting AT ONCE (scripts/build.js
-// #autocorrectSubscribePatch, Clew-app's item (c); before it: on=off,
-// back=on, each right only after the editor's next update).
+// The attribute follows the setting AT ONCE (Clew-app 20fdba6,
+// autocorrect.js#SettingWatch, item (c) upstream; the iPad's build patched it
+// in until 2026-12-04; before either: on=off, back=on, each right only after
+// the editor's next update).
 verdict('attr: autocorrect="off", "on" the moment the setting is on, off without spell checking, off the moment it is off',
 	line('attr') === 'attr off=off on=on on-after-update=on spell-off=off back=off back-after-update=off', line('attr'));
 verdict('preview: a trackpad\'s hover shows the preview; Open goes to a new tab, Hover.md kept',
