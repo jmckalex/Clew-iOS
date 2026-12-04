@@ -16,6 +16,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { jmdFootnotes } from './footnote-parser.js';
 import { jmdMath } from './math-parser.js';
 import { jmdSubSup } from './subsup-parser.js';
+import { jmdMetaBind } from './meta-bind-parser.js';
 import { jmdFtpLinks } from './ftp-autolink.js';
 import { jmdJoinedQuotes } from './joined-quotes.js';
 import { fenceLanguage } from '../langs/fence-languages.js';
@@ -47,10 +48,13 @@ export function noteMarkdown({ normalSyntax = false, keymap = false } = {}) {
 		// The dialect overlay paints them. jmdFtpLinks adds the one bare
 		// URL scheme the engine links and GFM's Autolink does not.
 		// jmdJoinedQuotes ends a quote at its first line without `>`, as
-		// the engine's `Joined quotes` does (joined-quotes.js).
+		// the engine's `Joined quotes` does (joined-quotes.js). jmdMetaBind
+		// takes a Meta Bind widget whole, as the engine's tokenizer does,
+		// under either syntax (meta-bind-parser.js).
 		extensions: [
 			{ remove: ['IndentedCode', 'SetextHeading'] },
 			jmdMath,
+			jmdMetaBind,
 			...(normalSyntax ? [] : [jmdSubSup]),
 			jmdFootnotes,
 			jmdFtpLinks,

@@ -78,6 +78,43 @@ final class WebHost: NSObject, ObservableObject {
 		"""
 		config.userContentController.addUserScript(WKUserScript(
 			source: consoleForwarder, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+		// Smoke hook for a preview document (the iOS cousin of desktop's
+		// CLEW_SMOKE_FRAME_SCRIPT and CLEW_SMOKE_FRAME_MATCH, Clew-app
+		// main.js): with ClewSmokeFrameJS set, each clew-preview: or
+		// clew-frame: document whose URL holds ClewSmokeFrameMatch waits for
+		// the harness's `{ clewSmokeFrameRun: true }` from the app page —
+		// tools/sim-smoke.mjs sends it once the scenario has ended, when
+		// desktop runs its frame script — then runs the script, `SMOKE_FRAME`
+		// the document's file name as on desktop, and posts its console.log
+		// lines back to the app page.
+		if let frameJS = UserDefaults.standard.string(forKey: "ClewSmokeFrameJS") {
+			let match = UserDefaults.standard.string(forKey: "ClewSmokeFrameMatch") ?? ""
+			let literal = { (s: String) -> String in
+				let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
+				return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
+			}
+			let source = """
+			(function () {
+				if (!/^clew-(preview|frame):/.test(location.href)) return;
+				const match = \(literal(match));
+				if (match && !location.href.includes(match)) return;
+				const SMOKE_FRAME = location.pathname.split('/').filter(Boolean).pop() || '';
+				window.addEventListener('message', async (event) => {
+					if (event.source !== window.top || !event.data || event.data.clewSmokeFrameRun !== true) return;
+					const lines = [];
+					const log = console.log;
+					console.log = (...a) => { lines.push(a.map(String).join(' ')); return log.apply(console, a); };
+					try { await (async () => {
+			\(frameJS)
+					})(); } catch (err) { lines.push('smoke-frame-error ' + String((err && err.stack) || err)); }
+					finally { console.log = log; }
+					window.top.postMessage({ clewSmokeFrameLines: lines, frame: SMOKE_FRAME }, '*');
+				});
+			})();
+			"""
+			config.userContentController.addUserScript(WKUserScript(
+				source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+		}
 		#endif
 
 		config.allowsInlineMediaPlayback = true

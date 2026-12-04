@@ -42,6 +42,7 @@
 import { display, coerceDate } from './dv-expr.js';
 import { currentPage, scanPages, resolvePath } from './vault-model.js';
 import { ID as BLOCK_ID } from './block-refs.js';
+import { META_BIND_START, META_BIND_INLINE } from './meta-bind-syntax.js';
 
 const esc = (s) => String(s)
 	.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -297,10 +298,10 @@ export function viewHtml(inner) {
 export const metaBindInline = {
 	name: 'metaBindInline',
 	level: 'inline',
-	start(src) { return src.match(/\b(?:INPUT|VIEW|BUTTON)\[/)?.index; },
+	// The syntax is meta-bind-syntax.js's, which the editor reads too.
+	start(src) { return src.match(META_BIND_START)?.index; },
 	tokenizer(src) {
-		// [[wikilinks]] inside a bind target carry brackets of their own.
-		const match = /^(INPUT|VIEW|BUTTON)\[((?:[^[\]]|\[\[[^\]]*\]\])*)\]/.exec(src);
+		const match = META_BIND_INLINE.exec(src);
 		if (!match) return;
 		return { type: 'metaBindInline', raw: match[0], widget: match[1], inner: match[2] };
 	},

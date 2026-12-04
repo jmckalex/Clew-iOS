@@ -80,6 +80,7 @@ import {
 } from './math-segments.js';
 import { scanMermaid } from './mermaid-scan.js';
 import { PAIRING_LINE, closerOf } from '../../../shared/env-pairing.js';
+import { metaBindAt } from '../../../engine/meta-bind-syntax.js';
 
 /** @typedef {{ start: number, end: number, face: string }} CaptureRange */
 
@@ -121,6 +122,7 @@ import { PAIRING_LINE, closerOf } from '../../../shared/env-pairing.js';
  *   footnote         label|null, group|null, body|null, multiline
  *   wikilink/embed   target, heading, blockId, alias, aliasText (string)
  *   tag              name (without the `#`)
+ *   metaBind         (none) — Meta Bind's INPUT[…]/VIEW[…]/BUTTON[…]
  *   htmlBlock / scriptBlock / styleBlock   (none)
  *
  * `content`/`attrs` are the INTERIORS of the `[…]`/`{…}` groups.
@@ -996,6 +998,9 @@ function scanInlines(ctx) {
 	// later passes still highlight the `[…]` text group (left ambient) while
 	// skipping the sigils and the injected `{…}` attribute group.
 	atDirectives(ctx, S);
+	// A Meta Bind widget is taken whole by the engine, before anything inside
+	// it is read: no wikilink, tag, highlight or italic is drawn in one.
+	metaBinds(ctx, S);
 	// Wikilinks claim early so `[[a/b|x.y]]` never reads as an italic
 	// span or a JS chain; masking has already blanked code and math, so
 	// a `[[…]]` inside a fence or `$…$` is invisible to the pass.
@@ -1011,6 +1016,24 @@ function scanInlines(ctx) {
 	// a '#' (wikilink headings, attribute lists, citations) has claimed
 	// its span by now, so whatever '#word' is left really is a tag.
 	tags(ctx, S);
+}
+
+/**
+ * Meta Bind's inline widgets, `INPUT[…]` / `VIEW[…]` / `BUTTON[…]`
+ * (engine/meta-bind-syntax.js, the engine's own rule): claimed whole, no
+ * face. One never runs past its paragraph, as the engine's never does.
+ */
+function metaBinds(ctx, S) {
+	const re = /(?:INPUT|VIEW|BUTTON)\[/g;
+	let m;
+	while ((m = re.exec(S))) {
+		if (isClaimed(ctx, m.index)) continue;
+		const length = metaBindAt(S, m.index);
+		if (!length || /\n[ \t]*\n/.test(S.slice(m.index, m.index + length))) continue;
+		construct(ctx, 'metaBind', m.index, m.index + length, {});
+		claim(ctx, m.index, m.index + length);
+		re.lastIndex = m.index + length;
+	}
 }
 
 /** `{{variable}}` */

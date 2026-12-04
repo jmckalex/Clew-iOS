@@ -141,6 +141,33 @@ img { max-width: 100%; }
 table { border-collapse: collapse; }
 th, td { border: 1px solid var(--preview-border); padding: 4px 10px; }
 
+/* A proof's ∎ on the proof's own last line, whatever the proof ends in (the
+   owner's "Fix the ∎", 2026-12-01). The engine ends a proof with a span.qed
+   floated right (jmarkdown.css): inside its last paragraph when it ends in
+   one — on that line already, and left alone here — and otherwise after its
+   last block, or after the display in a display's own paragraph, where the
+   float fell out of the proof onto the first line of the paragraph after it
+   (measured: smoke/proof-end-scenario.js). Such a ∎ is placed at the bottom
+   right of what it follows — a list's last line, a code block's (inside the
+   block's padding), a display's — and a list's last item and a code block
+   keep room for it at their right. After a numbered equation, whose number
+   holds the right edge, it takes a line of its own inside the proof, where
+   amsthm puts its □ after a display. */
+.proof-env:has(> .qed),
+.proof-env > p:has(> mjx-container[display='true'] ~ .qed:last-child) { position: relative; }
+.proof-env > .qed,
+.proof-env > p > mjx-container[display='true'] ~ .qed:last-child {
+	float: none;
+	position: absolute;
+	right: 0;
+	bottom: 0;
+}
+/* pre's own padding, 12px 14px, above. */
+.proof-env > pre + .qed { right: 14px; bottom: 12px; }
+.proof-env > pre:has(+ .qed) { padding-right: calc(14px + 1.5em); }
+.proof-env > :is(ul, ol):has(+ .qed) > li:last-child { padding-right: 1.5em; }
+.proof-env > .equation + .qed { position: static; display: block; text-align: right; }
+
 /* Task-list items: the checkbox replaces the bullet — suppress the marker
    and pull the box back into the marker gutter so the item text lines up
    with ordinary list items. (Loose items wrap the checkbox in a <p>.) */

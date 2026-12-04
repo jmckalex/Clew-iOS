@@ -5,6 +5,7 @@
 //   node tools/sim-smoke.mjs <Clew.app> <scenario.js> [--fixture <dir>]
 //        [--name <vault name>] [--seconds <n>] [--sim <udid>] [--out <dir>]
 //        [--collect <dir>]… [--default <key>=<value>]… [--seed <dir>=<path>]…
+//        [--frame-script <file.js>] [--frame-match <substring>]
 //
 // The fixture folder is copied into the app's Documents as the vault (an
 // empty one without --fixture) and opened by path, so it is untrusted, as
@@ -24,6 +25,12 @@
 // such as ClewSmokeExportDir) for the run, and removes it after.
 // --seed <dir>=<container path> copies a folder into the data container
 // (e.g. `Documents/.Trash`) after the fixture, before the scenario's launches.
+// --frame-script runs a Clew-app frame script (smoke/*-frame.js) in the
+// preview documents whose URL holds --frame-match, once the scenario has
+// ended, as desktop's CLEW_SMOKE_FRAME_SCRIPT and CLEW_SMOKE_FRAME_MATCH do: a
+// Debug build's ClewSmokeFrameJS (WebHost.swift) waits in each such document
+// for the page's word, and its `smoke-…` lines join the scenario's, after
+// `smoke-frames: <n> matching <match>` as on desktop.
 // Writes lines.json (and the shots) into --out. Always ends with the app
 // terminated and uninstalled, its defaults removed and the simulator shut
 // down. Exit status 0 when the scenario finished, 1 otherwise; whether its
@@ -48,6 +55,9 @@ const SECONDS = Number(option('--seconds', '90'));
 const COLLECT = args.flatMap((a, i) => (a === '--collect' ? [args[i + 1]] : []));
 const DEFAULTS = args.flatMap((a, i) => (a === '--default' ? [args[i + 1].split(/=(.*)/s).slice(0, 2)] : []));
 const SEEDS = args.flatMap((a, i) => (a === '--seed' ? [args[i + 1].split(/=(.*)/s).slice(0, 2)] : []));
+const FRAME_SCRIPT = option('--frame-script', null);
+const FRAME_MATCH = option('--frame-match', '');
+if (FRAME_SCRIPT) DEFAULTS.push(['ClewSmokeFrameJS', fs.readFileSync(FRAME_SCRIPT, 'utf8')], ['ClewSmokeFrameMatch', FRAME_MATCH]);
 const APP = 'org.jmckalex.clew.ios';
 process.env.DEVELOPER_DIR ??= '/Applications/Xcode.app/Contents/Developer';
 fs.mkdirSync(OUT, { recursive: true });
@@ -228,6 +238,22 @@ setTimeout(async () => {
 ${body}
 		})();
 		if (Array.isArray(window.__clewSmokeInput)) await window.__clewSmokeRunInput(window.__clewSmokeInput);
+		if (${JSON.stringify(Boolean(FRAME_SCRIPT))}) {
+			// The frame script (--frame-script): every iframe, through shadow
+			// roots too, is told to run it; the matching ones answer.
+			const frames = [];
+			const walk = (root) => { for (const el of root.querySelectorAll('*')) { if (el.tagName === 'IFRAME') frames.push(el); if (el.shadowRoot) walk(el.shadowRoot); } };
+			walk(document);
+			const answers = [];
+			const hear = (event) => { if (Array.isArray(event.data?.clewSmokeFrameLines)) answers.push(event.data.clewSmokeFrameLines); };
+			window.addEventListener('message', hear);
+			for (const f of frames) { try { f.contentWindow.postMessage({ clewSmokeFrameRun: true }, '*'); } catch {} }
+			for (let i = 0; i < 100 && !answers.length; i++) await sleep(100);
+			await sleep(1500);
+			window.removeEventListener('message', hear);
+			if (${JSON.stringify(FRAME_MATCH)}) console.log('smoke-frames: ' + answers.length + ' matching ' + ${JSON.stringify(FRAME_MATCH)});
+			for (const line of answers.flat()) if (line.startsWith('smoke-')) console.log(line);
+		}
 	} catch (err) {
 		await kv('smoke/error', String(err?.stack ?? err));
 	}
