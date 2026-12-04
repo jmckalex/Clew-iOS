@@ -81,7 +81,9 @@ export function engineConfig({ vaultRoot = '/vault', vaultOptions = {}, engineEx
 		// text after it marked a continuation (jmarkdown 8ce758d; the owner's
 		// choice 2026-11-28; render-service.js's line, Clew-app a2a0e7b). The
 		// iPad's exports get it from export-config.js. Set here, before the
-		// note's header: a note's own `Joined quotes: false` still wins.
+		// note's header: a note's own `Joined quotes: false` still wins. The
+		// engine's own default too since jmarkdown 003f319 (Clew-app
+		// 3557a93); render-service.js still sets it, and so does this.
 		'Joined quotes': true,
 		// Whether a note may make the engine run code: script blocks,
 		// Math.…(…) and calc(…) in prose, math.…(, Mathematica, and the

@@ -446,6 +446,35 @@ figure.listing > figcaption {
 	float: right;
 }
 
+/* A proof's ∎ on the proof's own last line, whatever the proof ends in (the
+   owner, 2026-12-02, through Clew-boss; Clew-app's preview.css has the same
+   rule, 39d49bd). The post-processor puts the ∎ inside the proof's last
+   paragraph when the proof ends in one, where the float above keeps it on
+   that line, and nothing below reaches it. Otherwise it follows the proof's
+   last block, or the display in a display's own paragraph, and the float fell
+   out of the proof onto the first line of the paragraph after it, on screen
+   and in print. Such a ∎ is placed at the bottom right of what it follows — a
+   list's last line, a code block's, a display's — and a list's last item and
+   a code block keep room for it at their right. After a numbered equation,
+   whose number holds the right edge, it takes a line of its own inside the
+   proof, where amsthm puts its □ after a display. Same selectors as Clew's,
+   so in Clew's pages, which add preview.css after this stylesheet, Clew's
+   values win. */
+.proof-env:has(> .qed),
+.proof-env > p:has(> mjx-container[display='true'] ~ .qed:last-child) { position: relative; }
+.proof-env > .qed,
+.proof-env > p > mjx-container[display='true'] ~ .qed:last-child {
+	float: none;
+	position: absolute;
+	right: 0;
+	bottom: 0;
+}
+/* A code block here has no padding, <pre> or <code> (Clew's is 12px 14px, so
+   its rule moves the ∎ in by that): the ∎ sits on its last line as placed. */
+.proof-env > pre:has(+ .qed) { padding-right: 1.5em; }
+.proof-env > :is(ul, ol):has(+ .qed) > li:last-child { padding-right: 1.5em; }
+.proof-env > .equation + .qed { position: static; display: block; text-align: right; }
+
 
 /* Numbered display equations (@begin(equation)): centred math with the number
    (N) flush right, vertically centred against the equation. */

@@ -1,7 +1,9 @@
 /*
 	Joined quotes — `Joined quotes: true` (config, a host through configManager,
-	or a document's header; default false). The owner, 2026-11-28, through
-	Clew-boss: "the middle way" for a quote inside a paragraph.
+	or a document's header). The owner, 2026-11-28, through Clew-boss: "the
+	middle way" for a quote inside a paragraph. On by default since 2026-12-01
+	(the owner: the command line and a book read quotes as Clew does);
+	`Joined quotes: false`, by any route, gives quotes as before.
 
 	Two things change, and only while the key is on:
 
@@ -41,7 +43,7 @@
 	  renderers' own output (index.js's data-source-line one, latex-renderer.js
 	  in LaTeX) and add the class or drop the newline.
 	Off, the override and the renderers return false and the hook does
-	nothing, so every build is what it was.
+	nothing, so every build is what it was before the key existed.
 */
 import { marked, Tokenizer } from 'marked';
 import { marked_copy } from './utils.js';

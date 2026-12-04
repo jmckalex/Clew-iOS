@@ -105,8 +105,10 @@ export const DEFAULT_CONFIG = {
 	// A quote ends at its first line with no `>` (no lazy continuation), and
 	// a quote or callout with no blank line between it and a paragraph joins
 	// it: classes in HTML, no paragraph break in LaTeX (src/quote-joins.js).
-	// Off: quotes as CommonMark reads them, as they always were.
-	'Joined quotes': false,
+	// On by default (the owner, 2026-12-01: the command line and a book
+	// read quotes as Clew does). Off: quotes as CommonMark reads them, as
+	// they were before.
+	'Joined quotes': true,
 	// How LaTeX sets code: `minted` (Pygments, which LaTeX runs while it
 	// compiles) or `highlight.js` (coloured by the build in Pygments' default
 	// colours, set with fvextra — no shell escape; src/latex-highlight.js).
